@@ -15,9 +15,13 @@ static const sz_set_t S_INIT[] = { E };
 static const sz_set_t S_PULSEBASS[] = {   /* the classic: three saws a hair apart, the mixer just into overdrive */
     { P_MX_O1, 38 }, { P_MX_O2, 34 }, { P_O2_TUNE, 6 }, { P_O3_SHAPE, SH_PULSE }, { P_O3_SEMI, -12 }, { P_MX_O3, 34 },
     { P_CUTOFF, 30 }, { P_RES, 40 }, { P_F_ENV, 40 }, E1(0, 58, 20, 40), E2(0, 60, 110, 30), E };
-static const sz_set_t S_DRIVEBASS[] = {   /* the mixer pushed hard: the grit it is known for */
-    { P_O1_SHAPE, SH_PULSE }, { P_O1_PW, 90 }, { P_MX_O1, 90 }, { P_MX_O2, 70 }, { P_O2_SEMI, -12 }, { P_O2_TUNE, -5 },
-    { P_CUTOFF, 26 }, { P_RES, 70 }, { P_F_ENV, 46 }, { P_F_VEL, 24 }, E1(0, 52, 0, 40), E2(0, 56, 0, 36), E };
+static const sz_set_t S_DRIVEBASS[] = {   /* two saws an octave apart, pushed past 40 into the filter: warm grit, not fizz */
+    { P_MX_O1, 72 }, { P_MX_O2, 52 }, { P_O2_SEMI, -12 }, { P_O2_TUNE, -6 }, { P_CUTOFF, 44 }, { P_RES, 46 },
+    { P_F_ENV, 24 }, { P_F_KEY, 20 }, E1(0, 62, 44, 44), E2(0, 60, 116, 34), E };
+static const sz_set_t S_SWEEPBASS[] = {   /* made for the cutoff: a held, resonant bass that sings when swept */
+    { P_MX_O1, 42 }, { P_O2_SHAPE, SH_PULSE }, { P_O2_SEMI, -12 }, { P_O2_PW, 84 }, { P_MX_O2, 34 }, { P_CUTOFF, 34 },
+    { P_RES, 100 }, { P_F_ENV, 10 }, { P_F_KEY, 24 }, { P_PORTA, 22 }, { P_PORTA_MODE, PM_FINGERED },
+    E1(0, 64, 60, 44), E2(0, 60, 127, 32), E };
 static const sz_set_t S_ACID[] = {
     { P_MX_O1, 46 }, { P_CUTOFF, 24 }, { P_RES, 98 }, { P_F_ENV, 44 }, { P_F_VEL, 30 }, { P_PORTA, 40 },
     { P_PORTA_MODE, PM_FINGERED }, { P_A_VEL, 20 }, E1(0, 50, 6, 40), E2(0, 60, 127, 30), E };
@@ -44,6 +48,13 @@ static const sz_set_t S_WOBBLE[] = {
     { P_L1_SHAPE, L1_TRI_CLK }, { P_L1_SPEED, 80 }, { P_F_MOD, 40 }, { P_F_MODSRC, MS_LFO1 }, E2(0, 60, 127, 30), E };
 
 /* ------------------------------------------------------------------- LEAD --- */
+static const sz_set_t S_SYNCSCREAM[] = {   /* OSC 2 synced to OSC 3, held: turn OSC 2's semitone for the classic scream */
+    { P_O2_SYNC, 1 }, { P_O2_SEMI, 12 }, { P_MX_O1, 0 }, { P_MX_O2, 50 }, { P_MX_O3, 18 }, { P_CUTOFF, 96 }, { P_RES, 24 },
+    { P_PORTA, 26 }, { P_PORTA_MODE, PM_FINGERED }, { P_L2_DELAY, 60 }, MU(1, MS_LFO2, 8, MD_PITCH),
+    E1(0, 70, 90, 50), E2(0, 60, 127, 44), E };
+static const sz_set_t S_XMODMETAL[] = {   /* cross modulation held open: move OSC 3 for bells, metal and growl */
+    { P_O2_SHAPE, SH_XMOD }, { P_O3_SEMI, 7 }, { P_O3_SHAPE, SH_PULSE }, { P_MX_O1, 22 }, { P_MX_O2, 46 }, { P_CUTOFF, 74 },
+    { P_RES, 40 }, { P_F_ENV, 12 }, E1(0, 66, 70, 46), E2(0, 60, 127, 40), E };
 static const sz_set_t S_LEAD[] = {   /* two saws and a fifth on top; LFO 2 brings the vibrato in late */
     { P_MX_O1, 36 }, { P_MX_O2, 34 }, { P_O2_TUNE, 10 }, { P_O3_SEMI, 7 }, { P_MX_O3, 22 }, { P_CUTOFF, 64 },
     { P_RES, 30 }, { P_F_ENV, 26 }, { P_PORTA, 36 }, { P_PORTA_MODE, PM_FINGERED }, { P_L2_SPEED, 66 }, { P_L2_DELAY, 70 },
@@ -72,6 +83,9 @@ static const sz_set_t S_BRASS[] = {
     E1(34, 62, 60, 52), E2(20, 60, 120, 50), E };
 
 /* ------------------------------------------------------------------- PARA --- */
+static const sz_set_t S_PARASAWS[] = {   /* chords through one resonant filter: sweep it */
+    { P_VOICES, VO_PARA }, { P_MX_O1, 34 }, { P_MX_O2, 34 }, { P_O2_TUNE, 12 }, { P_CUTOFF, 50 }, { P_RES, 62 },
+    { P_F_ENV, 18 }, E1(10, 70, 70, 60), E2(12, 60, 127, 56), E };
 static const sz_set_t S_PARASTAB[] = {
     { P_VOICES, VO_PARA }, { P_MX_O1, 34 }, { P_MX_O2, 34 }, { P_O2_TUNE, 10 }, { P_CUTOFF, 40 }, { P_RES, 36 },
     { P_F_ENV, 40 }, { P_E1_TRIG, TR_RETRIG1 }, E1(0, 58, 10, 54), E2(0, 62, 0, 56), E };
@@ -129,14 +143,14 @@ static const sz_set_t S_SNARE[] = {
 #define P_(n, c, s) { n, c, s }
 const sz_preset_t SZ_PRESETS[] = {
     P_("INIT", "INIT", S_INIT),
-    P_("SCHULTZ BASS", "BASS", S_PULSEBASS), P_("DRIVE BASS", "BASS", S_DRIVEBASS), P_("ACID SLIDE", "BASS", S_ACID),
+    P_("SCHULTZ BASS", "BASS", S_PULSEBASS), P_("DRIVE BASS", "BASS", S_DRIVEBASS), P_("SWEEP BASS", "BASS", S_SWEEPBASS), P_("ACID SLIDE", "BASS", S_ACID),
     P_("SUB TRI", "BASS", S_SUB), P_("SYNC BASS", "BASS", S_SYNCBASS), P_("XMOD BASS", "BASS", S_XMODBASS),
     P_("PLUCK", "BASS", S_PLUCK), P_("BERLIN", "BASS", S_BERLIN), P_("FAT SAWS", "BASS", S_FATSAWS),
     P_("WOBBLE", "BASS", S_WOBBLE),
-    P_("SOLO LEAD", "LEAD", S_LEAD), P_("SYNC LEAD", "LEAD", S_SYNCLEAD), P_("PWM LEAD", "LEAD", S_PWMLEAD),
+    P_("SOLO LEAD", "LEAD", S_LEAD), P_("SYNC LEAD", "LEAD", S_SYNCLEAD), P_("SYNC SCREAM", "LEAD", S_SYNCSCREAM), P_("XMOD METAL", "LEAD", S_XMODMETAL), P_("PWM LEAD", "LEAD", S_PWMLEAD),
     P_("SCREAMER", "LEAD", S_SCREAMER), P_("FLUTE", "LEAD", S_FLUTE), P_("HOOVER", "LEAD", S_HOOVER),
     P_("BRASS", "LEAD", S_BRASS),
-    P_("PARA STAB", "PARA", S_PARASTAB), P_("PARA STRINGS", "PARA", S_PARASTRINGS), P_("PARA ORGAN", "PARA", S_PARAORGAN),
+    P_("PARA SAWS", "PARA", S_PARASAWS), P_("PARA STAB", "PARA", S_PARASTAB), P_("PARA STRINGS", "PARA", S_PARASTRINGS), P_("PARA ORGAN", "PARA", S_PARAORGAN),
     P_("PARA PAD", "PARA", S_PARAPAD),
     P_("ARP 16TH", "ARP", S_ARP16), P_("ARP RHYTHM", "ARP", S_ARPRHYTHM), P_("ARP RANDOM", "ARP", S_ARPRANDOM),
     P_("ARP SHUFFLE", "ARP", S_SHUFFLE),

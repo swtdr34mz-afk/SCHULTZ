@@ -9,7 +9,7 @@
 #include "schultz.h"
 #include "presets.h"
 
-class SzProcessor : public juce::AudioProcessor
+class SzProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
     SzProcessor();
@@ -44,6 +44,20 @@ public:
     static juce::File presetFolder();
     void loadUserPresets();
     int savePreset(const juce::String &name);
+    int savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload = true);
+
+    /* the hardware's sounds: SysEx (.syx) or MIDI files (.mid) with program dumps, in; the sound as a .syx, out.
+       One sound is loaded to be played (Store keeps it); several become user presets named after the file */
+    juce::String importDumps(const juce::File &f);
+    bool exportSysex(const juce::File &f);
+    void applyValues(const std::vector<float> &v);
+    std::atomic<int> soundArrived{0};          /* (a dump came in: the display shows E.) */
+
+    /* the window: the whole front (FULL), only the rack (RACK), only the faders (FADERS) - each at its own size */
+    enum { VIEW_FULL, VIEW_RACK, VIEW_FADERS, NVIEW };
+    std::atomic<int> view{VIEW_FULL};
+    std::atomic<float> viewScale[NVIEW];
+    void rememberView();
 
     juce::AudioProcessorValueTreeState apvts;
     static juce::String paramId(int i) { return "p" + juce::String(i); }
@@ -52,9 +66,6 @@ public:
 
     /* from the editor (the audio thread picks them up) */
     std::atomic<int> panicRequest{0};
-    std::atomic<float> uiScale{0.85f};         /* the window's size (the panel's scale), saved with the project */
-    static float lastScale();                 /* the size last used (a new instance opens at it) */
-    static void rememberScale(float s);
     juce::MidiKeyboardState keyboardState;    /* (the standalone's keys, from the computer keyboard) */
 
     /* for the panel (written each block) */
@@ -73,6 +84,10 @@ private:
     int program = 0;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void handleMidi(const juce::MidiMessage &m);
+    void handleAsyncUpdate() override;
+    juce::SpinLock dumpLock;
+    std::vector<float> dumpIn = std::vector<float>((size_t)SZ_NPARAM);
+    bool dumpWaiting = false;
     void sendParams(bool all);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SzProcessor)

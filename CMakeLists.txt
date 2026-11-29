@@ -74,7 +74,8 @@ target_sources(Schultz PRIVATE
     dsp/schultz.c
     dsp/params.c
     dsp/params_data.c
-    dsp/presets.c)
+    dsp/presets.c
+    dsp/sysex.c)
 
 target_include_directories(Schultz PRIVATE dsp src)
 

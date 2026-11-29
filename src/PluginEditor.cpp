@@ -204,13 +204,13 @@ void LedList::paint(juce::Graphics &g)
 {
     int sel = (int)std::lround(panel.proc.value(prm));
     shown = (float)sel;
-    auto f = Fonts::get().print(10.5f);
+    auto f = Fonts::get().print(13.5f);
     g.setFont(f);
     for (int i = 0; i < (int)names.size(); i++) {
         float y = 8.0f + 17.0f * (float)i;
         sz_art::led(g, { 12.0f, y }, 3.2f, LED_ON, i == sel ? 1.0f : 0.0f);
         g.setColour(i == sel ? PRINT : PRINT.withAlpha(0.6f));
-        g.drawText(names[(size_t)i], Rectangle<float>(22.0f, y - 7.0f, (float)getWidth() - 22.0f, 14.0f), juce::Justification::centredLeft);
+        g.drawFittedText(names[(size_t)i], Rectangle<int>(21, (int)y - 8, getWidth() - 21, 16), juce::Justification::centredLeft, 1, 0.75f);
     }
 }
 void LedList::mouseDown(const juce::MouseEvent &e)
@@ -230,7 +230,7 @@ void Select::paint(juce::Graphics &g)
     g.setColour(Colour(0xff040405)); g.fillRoundedRectangle(r, 2.5f);
     juce::ColourGradient gl(Colour(0xff1a0b0c), r.getX(), r.getY(), Colour(0xff0b0607), r.getRight(), r.getBottom(), false);
     g.setGradientFill(gl); g.fillRoundedRectangle(r.reduced(2.0f), 2.0f);
-    auto f = Fonts::get().print(12.5f);
+    auto f = Fonts::get().print(14.5f);
     g.setFont(f);
     juce::String t = szValueText(prm, v).toUpperCase();
     if (sz_param_info(prm)->kind == PK_CHOICE && (prm == P_PM_SRC || prm == P_F_MODSRC || (prm >= P_MOD1 && prm <= P_MOD_END)))
@@ -440,11 +440,11 @@ void Panel::step(int p, int steps)
     if (p < 0) return;
     setParam(p, proc.value(p) + (float)steps);
 }
-void Panel::touched(int p) { lastTouched = p; touchedAt = juce::Time::getMillisecondCounter(); display.repaint(); }
+void Panel::touched(int p) { lastTouched = p; touchedAt = now(); display.repaint(); }
 
 juce::String Panel::ledText() const
 {
-    if (lastTouched != -1 && juce::Time::getMillisecondCounter() - touchedAt < 2500) {
+    if (lastTouched != -1 && now() - touchedAt < 2500) {
         if (lastTouched == -2) return juce::String(slot + 1);
         char t[16];
         sz_value_led(lastTouched, proc.value(lastTouched), t, (int)sizeof t);
@@ -478,7 +478,7 @@ void Panel::storeDialog()
     }), true);
 }
 
-void Panel::programMenu()
+void Panel::programMenu(juce::Component *target)
 {
     juce::PopupMenu m;
     juce::String cat;
@@ -490,7 +490,7 @@ void Panel::programMenu()
         sub.addItem(i + 1, juce::String(i + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(i), true, i == proc.getCurrentProgram());
     }
     flush();
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display), [this](int r) {
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target ? target : (juce::Component *)&display), [this](int r) {
         if (r > 0) { proc.setCurrentProgram(r - 1); lastTouched = -1; repaint(); }
     });
 }
@@ -580,13 +580,30 @@ juce::String Panel::getTooltip()
     return {};
 }
 
+juce::Component *Panel::paletteControl(int param) const
+{
+    for (auto &c : pal) {
+        if (auto *f = dynamic_cast<Fader *>(c.get())) { if (f->prm == param) return f; }
+        else if (auto *l = dynamic_cast<LedList *>(c.get())) { if (l->prm == param) return l; }
+        else if (auto *se = dynamic_cast<Select *>(c.get())) { if (se->prm == param) return se; }
+    }
+    return nullptr;
+}
+
+void Panel::turn(int col, int steps)
+{
+    int p = paramAt(row, col, shift);
+    step(p, steps);
+    enc[col]->angle += (float)steps * 0.21f;
+}
+
 void Panel::timerCallback()
 {
     blink++;
     if (proc.getCurrentProgram() != shownProgram) { shownProgram = proc.getCurrentProgram(); edited = false; }
-    static int lastMidi = 0;
+    if (proc.soundArrived.load() != lastArrived) { lastArrived = proc.soundArrived.load(); edited = true; lastTouched = -1; }
     int m = proc.midiSeen.load();
-    if (m != lastMidi) { lastMidi = m; midiAt = juce::Time::getMillisecondCounter(); }
+    if (m != lastMidi) { lastMidi = m; midiAt = now(); }
     for (auto &c : pal) {
         if (auto *f = dynamic_cast<Fader *>(c.get())) { if (proc.value(f->prm) != f->shown) f->repaint(); }
         else if (auto *l = dynamic_cast<LedList *>(c.get())) { if (proc.value(l->prm) != l->shown) l->repaint(); }
@@ -702,7 +719,7 @@ void Panel::paint(juce::Graphics &g)
             g.drawText(DESTS[i], Rectangle<float>(x, y, 110, 11), juce::Justification::left);
         }
         /* the MIDI LED */
-        bool midi = juce::Time::getMillisecondCounter() - midiAt < 90;
+        bool midi = now() - midiAt < 90;
         ledDome(g, 341.0f, 128.0f, 3.2f, midi);
         g.setFont(F.print(9.5f)); g.setColour(PRINT);
         g.drawText("MIDI", Rectangle<float>(321, 136, 40, 12), juce::Justification::centred);
@@ -760,7 +777,7 @@ void Panel::paint(juce::Graphics &g)
 
     /* ---- the matrix: the rows' LEDs, the boxes, the print ---- */
     for (int r = 0; r < 6; r++) {
-        bool on = r == row && !(shift && (blink / 6) % 2);
+        bool on = r == row && !(shift && (now() / 200) % 2);
         ledDome(g, LEDX, rowY(r), 3.6f, on);
     }
     auto boxTop = [](int r) { return rowY(r) - ROWH * 0.5f; };
@@ -846,13 +863,13 @@ static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections
     juce::uint32 sd = 5;
     for (auto &s : sections) {
         sz_art::stripe(g, s.r, s.c, sd++);
-        g.setFont(F.tag(13.0f));
+        g.setFont(F.tag(15.5f));
         g.setColour(Colour(0xff17181a).withAlpha(0.9f));
         g.drawText(s.title, s.r.reduced(8, 0), juce::Justification::centredLeft);
         g.setColour(s.c.withAlpha(0.35f));
         g.drawLine(s.r.getX(), s.r.getBottom(), s.r.getX(), s.r.getBottom() + 214.0f, 1.0f);
     }
-    auto lf = F.print(11.0f);
+    auto lf = F.print(14.0f);
     for (auto &c : pal) {
         auto b = c->getBounds().toFloat();
         if (auto *f = dynamic_cast<Fader *>(c.get())) {
@@ -879,22 +896,160 @@ static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections
     }
 }
 
+/* -------------------------------------------------------------------------------------- bar --- */
+juce::Rectangle<float> Bar::box(int b) const
+{
+    static const float X[NB][2] = { { 14, 50 }, { 68, 50 }, { 126, 470 }, { 610, 110 }, { 736, 210 }, { 962, 170 },
+                                    { 1336, 56 }, { 1398, 56 }, { 1578, 116 }, { 1700, 116 }, { 1822, 164 } };
+    return { X[b][0], 7.0f, X[b][1], (float)H - 14.0f };
+}
+juce::String Bar::text(int b) const
+{
+    switch (b) {
+    case B_PREV: return juce::String::fromUTF8("\xe2\x97\x80");
+    case B_NEXT: return juce::String::fromUTF8("\xe2\x96\xb6");
+    case B_STORE: return "STORE";
+    case B_IMPORT: return "LOAD .SYX / .MID";
+    case B_EXPORT: return "SAVE AS .SYX";
+    case B_SMALLER: return "A-";
+    case B_BIGGER: return "A+";
+    case B_FULL: return "FULL";
+    case B_RACK: return "RACK";
+    case B_FADERS: return "FADERS";
+    default: return {};
+    }
+}
+void Bar::timerCallback()
+{
+    int n = proc.getCurrentProgram();
+    auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(n) + (panel.edited ? "  (edited)" : "");
+    if (t != shown) { shown = t; repaint(); }
+}
+void Bar::paint(juce::Graphics &g)
+{
+    auto &F = Fonts::get();
+    juce::ColourGradient bg(juce::Colour(0xff2b2e33), 0, 0, juce::Colour(0xff1c1e22), 0, (float)H, false);
+    g.setGradientFill(bg); g.fillAll();
+    g.setColour(juce::Colour(0xff0c0d0f)); g.fillRect(0.0f, (float)H - 2.0f, (float)getWidth(), 2.0f);
+    auto mouse = getMouseXYRelative().toFloat();
+    int v = proc.view.load();
+    for (int b = 0; b < NB; b++) {
+        auto r = box(b);
+        bool lit = (b == B_FULL && v == SzProcessor::VIEW_FULL) || (b == B_RACK && v == SzProcessor::VIEW_RACK) || (b == B_FADERS && v == SzProcessor::VIEW_FADERS);
+        bool over = isMouseOver() && r.contains(mouse);
+        if (b == B_PROG) {   /* the sound: an LED window */
+            g.setColour(juce::Colour(0xff0a0606)); g.fillRoundedRectangle(r, 4.0f);
+            g.setColour(juce::Colour(over ? 0xff6a5a50 : 0xff3c3532)); g.drawRoundedRectangle(r.reduced(0.5f), 4.0f, 1.2f);
+            g.setColour(juce::Colour(0xffff3b2a)); g.setFont(juce::Font(juce::FontOptions(F.mono).withHeight(24.0f)));
+            g.drawFittedText(shown, r.reduced(14, 0).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+            g.setColour(juce::Colour(0xff8a2a22)); g.setFont(F.print(15.0f));
+            g.drawText(juce::String::fromUTF8("\xe2\x96\xbe"), r.removeFromRight(26.0f), juce::Justification::centred);
+            continue;
+        }
+        juce::ColourGradient kg(juce::Colour(lit ? 0xfff0a22a : over ? 0xff4a4e55 : 0xff3a3d43), r.getX(), r.getY(),
+                                juce::Colour(lit ? 0xffb87418 : over ? 0xff34373d : 0xff27292e), r.getX(), r.getBottom(), false);
+        g.setGradientFill(kg); g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(juce::Colour(0x30ffffff)); g.drawHorizontalLine((int)r.getY() + 1, r.getX() + 4, r.getRight() - 4);
+        g.setColour(juce::Colour(0xff0c0d0f)); g.drawRoundedRectangle(r, 5.0f, 1.2f);
+        g.setColour(lit ? juce::Colour(0xff1a1206) : juce::Colour(0xffe8e2d6));
+        g.setFont(F.tag(19.0f));
+        g.drawFittedText(text(b), r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+    }
+    g.setColour(Panel::orange()); g.setFont(F.tag(17.0f));
+    g.drawText("SIZE", juce::Rectangle<float>(1266, 0, 62, (float)H), juce::Justification::centredRight);
+    g.drawText("VIEW", juce::Rectangle<float>(1500, 0, 70, (float)H), juce::Justification::centredRight);
+}
+void Bar::mouseDown(const juce::MouseEvent &e)
+{
+    int b = -1;
+    for (int i = 0; i < NB; i++) if (box(i).contains(e.position)) b = i;
+    int n = proc.getNumPrograms();
+    auto folder = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ");
+    switch (b) {
+    case B_PREV: proc.setCurrentProgram((proc.getCurrentProgram() + n - 1) % n); break;
+    case B_NEXT: proc.setCurrentProgram((proc.getCurrentProgram() + 1) % n); break;
+    case B_PROG: panel.programMenu(this); break;
+    case B_STORE: panel.storeDialog(); break;
+    case B_IMPORT:
+        chooser = std::make_unique<juce::FileChooser>("Load sounds (SysEx program dumps)", folder, "*.syx;*.mid;*.midi");
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser &fc) {
+            auto f = fc.getResult();
+            if (f == juce::File()) return;
+            auto msg = proc.importDumps(f);
+            if (msg.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "LOAD", msg);
+        });
+        break;
+    case B_EXPORT: {
+        auto name = juce::File::createLegalFileName(proc.getProgramName(proc.getCurrentProgram()).trim());
+        chooser = std::make_unique<juce::FileChooser>("Save the sound as SysEx", folder.getChildFile((name.isEmpty() ? "SCHULTZ" : name) + ".syx"), "*.syx");
+        chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser &fc) {
+            auto f = fc.getResult();
+            if (f == juce::File()) return;
+            if (!proc.exportSysex(f.withFileExtension("syx")))
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "SAVE AS .SYX", "Could not write " + f.getFullPathName());
+        });
+        break;
+    }
+    case B_SMALLER: if (onSize) onSize(-0.1f); break;
+    case B_BIGGER: if (onSize) onSize(0.1f); break;
+    case B_FULL: case B_RACK: case B_FADERS: if (onView) onView(b - B_FULL); break;
+    default: break;
+    }
+    repaint();
+}
+
 /* ----------------------------------------------------------------------------------- editor --- */
+static juce::Rectangle<int> viewArea(int v)
+{
+    using P = sz_ui::Panel;
+    if (v == SzProcessor::VIEW_RACK) return { 0, 0, P::W, P::RACK_H };
+    if (v == SzProcessor::VIEW_FADERS) return { 0, P::RACK_H, P::W, P::H - P::RACK_H };
+    return { 0, 0, P::W, P::H };
+}
+
 SzEditor::SzEditor(SzProcessor &p) : AudioProcessorEditor(&p), proc(p), panel(p)
 {
-    const float s = juce::jlimit(0.4f, 1.5f, proc.uiScale.load());
-    addAndMakeVisible(panel);
+    addAndMakeVisible(bar);
+    addAndMakeVisible(holder);
+    holder.addAndMakeVisible(panel);
+    bar.onView = [this](int v) { setView(v); };
+    bar.onSize = [this](float d) {
+        float s = juce::jlimit(0.4f, 2.0f, (float)getWidth() / (float)sz_ui::Panel::W + d);
+        auto a = viewArea(proc.view.load());
+        setSize((int)std::lround(a.getWidth() * s), (int)std::lround((a.getHeight() + sz_ui::Bar::H) * s));
+    };
     setResizable(true, true);
-    getConstrainer()->setFixedAspectRatio((double)sz_ui::Panel::W / sz_ui::Panel::H);
-    setResizeLimits(sz_ui::Panel::W * 2 / 5, sz_ui::Panel::H * 2 / 5, sz_ui::Panel::W * 3 / 2, sz_ui::Panel::H * 3 / 2);
-    ready = true;
-    setSize((int)std::lround(sz_ui::Panel::W * s), (int)std::lround(sz_ui::Panel::H * s));
+    setView(proc.view.load());
 }
-SzEditor::~SzEditor() { SzProcessor::rememberScale(proc.uiScale.load()); }
+void SzEditor::limits()
+{
+    auto a = viewArea(proc.view.load());
+    double w = a.getWidth(), h = a.getHeight() + sz_ui::Bar::H;
+    getConstrainer()->setFixedAspectRatio(w / h);
+    setResizeLimits((int)(w * 0.4), (int)(h * 0.4), (int)(w * 2.0), (int)(h * 2.0));
+}
+void SzEditor::setView(int v)
+{
+    ready = false;
+    proc.view.store(juce::jlimit(0, SzProcessor::NVIEW - 1, v));
+    limits();
+    const float s = juce::jlimit(0.4f, 2.0f, proc.viewScale[proc.view.load()].load());
+    auto a = viewArea(proc.view.load());
+    ready = true;
+    setSize((int)std::lround(a.getWidth() * s), (int)std::lround((a.getHeight() + sz_ui::Bar::H) * s));
+    resized();
+    bar.repaint();
+}
+SzEditor::~SzEditor() { proc.rememberView(); }
 void SzEditor::resized()
 {
     float s = (float)getWidth() / (float)sz_ui::Panel::W;
-    panel.setTransform(juce::AffineTransform::scale(s));
+    auto a = viewArea(proc.view.load());
+    int barH = (int)std::lround(sz_ui::Bar::H * s);
+    bar.setTransform(juce::AffineTransform::scale(s));
+    bar.setBounds(0, 0, sz_ui::Panel::W, sz_ui::Bar::H);
+    holder.setBounds(0, barH, getWidth(), juce::jmax(1, getHeight() - barH));
+    panel.setTransform(juce::AffineTransform::translation(0.0f, (float)-a.getY()).scaled(s));
     panel.setBounds(0, 0, sz_ui::Panel::W, sz_ui::Panel::H);
-    if (ready) proc.uiScale.store(s);
+    if (ready) proc.viewScale[proc.view.load()].store(s);
 }

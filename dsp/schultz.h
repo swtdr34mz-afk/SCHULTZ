@@ -106,6 +106,12 @@ void sz_offline(sz_t *k, int on);
 void sz_all_off(sz_t *k);
 void sz_render(sz_t *k, float *l, float *r, int n);
 
+/* the hardware's program dump (SysEx, 77 bytes): decode fills in the sound's parameters (the rest of v stays) and
+   gives the program number (-1: not a program dump); encode writes one */
+#define SZ_SYSEX_LEN 77
+int sz_sysex_decode(const unsigned char *msg, int len, float *v);
+int sz_sysex_encode(const float *v, int program, unsigned char *msg);
+
 /* for the panel */
 int sz_sounding(const sz_t *k, int *notes, int max);
 float sz_env(const sz_t *k, int which);

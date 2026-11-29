@@ -162,8 +162,17 @@ public:
     juce::String ledText() const;
     void hostMenu(int param);
     void storeDialog();
-    void programMenu();
+    void programMenu(juce::Component *target = nullptr);
     static juce::Colour orange() { return juce::Colour(0xfff0a22a); }
+    /* the panel's clock (ms): the system's; a film sets its own, so the display and the LEDs run in its time */
+    std::function<juce::uint32()> clock;
+    juce::uint32 now() const { return clock ? clock() : juce::Time::getMillisecondCounter(); }
+    void turn(int col, int steps);               /* an encoder turned (as by a hand): its row's parameter, the dot moves */
+    void tick() { timerCallback(); }
+    /* where a control sits (for a film's camera and its hand): the palette's control for a parameter, an encoder */
+    juce::Component *paletteControl(int param) const;
+    juce::Component *encoder(int col) const { return enc[col].get(); }
+    juce::Component *displayComponent() { return &display; }
 private:
     void timerCallback() override;
     void layout();
@@ -179,6 +188,31 @@ private:
     juce::Image front, grimeImg, tag;
     int dragParam = -1;
     float dragAcc = 0, dragLast = 0;
+    int lastMidi = 0, lastArrived = 0;
+};
+
+/* the bar above the front: the sound (its number and name, a click lists them, the arrows step), STORE, the hardware's
+   SysEx (.syx / .mid in, .syx out), the size (A- A+) and the view (the whole front, only the rack, only the faders) */
+class Bar : public juce::Component, private juce::Timer
+{
+public:
+    Bar(SzProcessor &p, Panel &pn) : proc(p), panel(pn) { timerCallback(); startTimerHz(8); }
+    static constexpr int H = 50;
+    void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    void mouseMove(const juce::MouseEvent &) override { repaint(); }
+    void mouseExit(const juce::MouseEvent &) override { repaint(); }
+    std::function<void(int)> onView;            /* a view picked */
+    std::function<void(float)> onSize;          /* A- / A+ */
+private:
+    enum { B_PREV, B_NEXT, B_PROG, B_STORE, B_IMPORT, B_EXPORT, B_SMALLER, B_BIGGER, B_FULL, B_RACK, B_FADERS, NB };
+    juce::Rectangle<float> box(int b) const;
+    juce::String text(int b) const;
+    void timerCallback() override;
+    SzProcessor &proc;
+    Panel &panel;
+    juce::String shown;
+    std::unique_ptr<juce::FileChooser> chooser;
 };
 
 } // namespace sz_ui
@@ -191,10 +225,14 @@ public:
     void resized() override;
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0d0e10)); }
     sz_ui::Panel &getPanel() { return panel; }
+    void setView(int v);
 private:
+    void limits();
     SzProcessor &proc;
     juce::SharedResourcePointer<sz_ui::UiResources> resources;
     sz_ui::Panel panel;
+    juce::Component holder;                     /* (the part of the front the view shows) */
+    sz_ui::Bar bar{ proc, panel };
     juce::TooltipWindow tips{ this, 600 };
     bool ready = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SzEditor)

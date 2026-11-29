@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
 /* The panel as a picture (for the README, the website and checking the look without a DAW):
- *   sz_render out.png [preset number] [scale]                                                         */
+ *   sz_render out.png [preset number] [scale] [shift | full | rack | faders (the whole window, with its bar)]                                                      */
 #include "../../src/PluginEditor.h"
 #include <iostream>
 
@@ -16,6 +16,18 @@ int main(int argc, char **argv)
         SzProcessor proc;
         proc.setCurrentProgram(preset);
         SzEditor ed(proc);
+        juce::String mode = argc > 4 ? juce::String(argv[4]) : juce::String();
+        if (mode == "full" || mode == "rack" || mode == "faders") {
+            ed.setView(mode == "full" ? SzProcessor::VIEW_FULL : mode == "rack" ? SzProcessor::VIEW_RACK : SzProcessor::VIEW_FADERS);
+            ed.setSize((int)(sz_ui::Panel::W * scale), ed.getHeight() * (int)(sz_ui::Panel::W * scale) / ed.getWidth());
+            auto img = ed.createComponentSnapshot(ed.getLocalBounds(), true, 1.0f);
+            juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
+            f.deleteFile();
+            juce::FileOutputStream os(f);
+            juce::PNGImageFormat().writeImageToStream(img, os);
+            std::cout << "wrote " << out << " (" << img.getWidth() << " x " << img.getHeight() << ")\n";
+            return 0;
+        }
         auto &panel = ed.getPanel();
         panel.setTransform({});
         panel.shift = shift;

@@ -48,7 +48,13 @@ bearbeiten die gewählte Zeile.
   fein, Doppelklick: Grundwert, Mausrad), LED-Listen für wenige Auswahlwerte (anklicken), rote Anzeigefenster für
   lange Listen wie Quellen, Ziele und Clock (Klick: Liste, Mausrad: weiter). Rechtsklick: das Menü der DAW. Front und
   Fader zeigen immer dieselben Werte.
-- **Fenstergröße:** an der Ecke ziehen; sie wird mit dem Projekt gespeichert.
+- **Die Leiste oben:** ◀ ▶ Programm zurück / vor, Klick auf den Namen: alle Programme als Liste, **STORE** speichert
+  den Sound, **LOAD .SYX / .MID** lädt Sounds der Hardware (Program Dumps als SysEx- oder MIDI-Datei: ein Sound wird
+  sofort gespielt, mehrere werden zu USER-Presets mit dem Dateinamen), **SAVE AS .SYX** schreibt den Sound als Program
+  Dump (für die Hardware oder zum Teilen). Program Dumps, die per MIDI ankommen, werden ebenfalls gespielt.
+- **Ansicht:** **FULL** (Front und Fader), **RACK** (nur die Front wie an der Hardware) oder **FADERS** (nur die
+  Fader – dann darf das Fenster größer sein). Jede Ansicht merkt sich ihre eigene Größe.
+- **Fenstergröße:** **A- / A+** in der Leiste oder an der Ecke ziehen (40–200 %); sie wird mit dem Projekt gespeichert.
 
 ## The engine
 
