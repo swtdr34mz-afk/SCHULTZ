@@ -440,11 +440,11 @@ void Panel::step(int p, int steps)
     if (p < 0) return;
     setParam(p, proc.value(p) + (float)steps);
 }
-void Panel::touched(int p) { lastTouched = p; touchedAt = juce::Time::getMillisecondCounter(); display.repaint(); }
+void Panel::touched(int p) { lastTouched = p; touchedAt = now(); display.repaint(); }
 
 juce::String Panel::ledText() const
 {
-    if (lastTouched != -1 && juce::Time::getMillisecondCounter() - touchedAt < 2500) {
+    if (lastTouched != -1 && now() - touchedAt < 2500) {
         if (lastTouched == -2) return juce::String(slot + 1);
         char t[16];
         sz_value_led(lastTouched, proc.value(lastTouched), t, (int)sizeof t);
@@ -580,13 +580,30 @@ juce::String Panel::getTooltip()
     return {};
 }
 
+juce::Component *Panel::paletteControl(int param) const
+{
+    for (auto &c : pal) {
+        if (auto *f = dynamic_cast<Fader *>(c.get())) { if (f->prm == param) return f; }
+        else if (auto *l = dynamic_cast<LedList *>(c.get())) { if (l->prm == param) return l; }
+        else if (auto *se = dynamic_cast<Select *>(c.get())) { if (se->prm == param) return se; }
+    }
+    return nullptr;
+}
+
+void Panel::turn(int col, int steps)
+{
+    int p = paramAt(row, col, shift);
+    step(p, steps);
+    enc[col]->angle += (float)steps * 0.21f;
+}
+
 void Panel::timerCallback()
 {
     blink++;
     if (proc.getCurrentProgram() != shownProgram) { shownProgram = proc.getCurrentProgram(); edited = false; }
     static int lastMidi = 0;
     int m = proc.midiSeen.load();
-    if (m != lastMidi) { lastMidi = m; midiAt = juce::Time::getMillisecondCounter(); }
+    if (m != lastMidi) { lastMidi = m; midiAt = now(); }
     for (auto &c : pal) {
         if (auto *f = dynamic_cast<Fader *>(c.get())) { if (proc.value(f->prm) != f->shown) f->repaint(); }
         else if (auto *l = dynamic_cast<LedList *>(c.get())) { if (proc.value(l->prm) != l->shown) l->repaint(); }
@@ -702,7 +719,7 @@ void Panel::paint(juce::Graphics &g)
             g.drawText(DESTS[i], Rectangle<float>(x, y, 110, 11), juce::Justification::left);
         }
         /* the MIDI LED */
-        bool midi = juce::Time::getMillisecondCounter() - midiAt < 90;
+        bool midi = now() - midiAt < 90;
         ledDome(g, 341.0f, 128.0f, 3.2f, midi);
         g.setFont(F.print(9.5f)); g.setColour(PRINT);
         g.drawText("MIDI", Rectangle<float>(321, 136, 40, 12), juce::Justification::centred);
@@ -760,7 +777,7 @@ void Panel::paint(juce::Graphics &g)
 
     /* ---- the matrix: the rows' LEDs, the boxes, the print ---- */
     for (int r = 0; r < 6; r++) {
-        bool on = r == row && !(shift && (blink / 6) % 2);
+        bool on = r == row && !(shift && (now() / 200) % 2);
         ledDome(g, LEDX, rowY(r), 3.6f, on);
     }
     auto boxTop = [](int r) { return rowY(r) - ROWH * 0.5f; };

@@ -164,6 +164,15 @@ public:
     void storeDialog();
     void programMenu();
     static juce::Colour orange() { return juce::Colour(0xfff0a22a); }
+    /* the panel's clock (ms): the system's; a film sets its own, so the display and the LEDs run in its time */
+    std::function<juce::uint32()> clock;
+    juce::uint32 now() const { return clock ? clock() : juce::Time::getMillisecondCounter(); }
+    void turn(int col, int steps);               /* an encoder turned (as by a hand): its row's parameter, the dot moves */
+    void tick() { timerCallback(); }
+    /* where a control sits (for a film's camera and its hand): the palette's control for a parameter, an encoder */
+    juce::Component *paletteControl(int param) const;
+    juce::Component *encoder(int col) const { return enc[col].get(); }
+    juce::Component *displayComponent() { return &display; }
 private:
     void timerCallback() override;
     void layout();

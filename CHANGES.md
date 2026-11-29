@@ -4,6 +4,10 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.1.1
+- DRIVE BASS rebuilt: two saws an octave apart, warmer grit instead of the thin buzz.
+- New sounds: SWEEP BASS (held bass for filter sweeps), SYNC SCREAM (sync lead), XMOD METAL (cross-mod metal) and PARA SAWS (chords through one filter) - 36 factory sounds now.
+
 ## 0.1.0
 - First version: a mono synth after a German 2U rack mono synth of 1996, with its front panel and its parameter matrix - six rows, six endless encoders (the first one red), Mode and Shift, the 3-digit LED display, the mod table in the orange oval.
 - Three oscillators: pulse with PW, saw and triangle; OSC 2 with cross modulation, sync to OSC 3 and keytrack on/off; pink noise; a mixer that overdrives the filter from about 40.
