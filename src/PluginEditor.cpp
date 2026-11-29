@@ -14,6 +14,8 @@ constexpr float PI = 3.14159265f;
 const Colour PRINT(0xffeeeeea), DARK(0xff26282c), LED_ON(0xffff3326);
 
 /* the matrix's geometry (panel units, from the photos) */
+/* the matrix's print, a size up from the Pulse's own so it reads at the window's size (users found it too small) */
+constexpr float CELL_PRINT = 12.6f;
 constexpr float COL0 = 1055.0f, COLW = 125.0f, MRIGHT = 1845.0f, ROWH = 22.0f, LEDX = 997.0f, ENC_Y = 296.0f, ENC_D = 62.0f;
 inline float colLeft(int c) { return COL0 + COLW * (float)c; }
 inline float rowY(int r) { return 25.0f + 41.4f * (float)r; }
@@ -204,7 +206,7 @@ void LedList::paint(juce::Graphics &g)
 {
     int sel = (int)std::lround(panel.proc.value(prm));
     shown = (float)sel;
-    auto f = Fonts::get().print(13.5f);
+    auto f = Fonts::get().print(15.0f);
     g.setFont(f);
     for (int i = 0; i < (int)names.size(); i++) {
         float y = 8.0f + 17.0f * (float)i;
@@ -230,7 +232,7 @@ void Select::paint(juce::Graphics &g)
     g.setColour(Colour(0xff040405)); g.fillRoundedRectangle(r, 2.5f);
     juce::ColourGradient gl(Colour(0xff1a0b0c), r.getX(), r.getY(), Colour(0xff0b0607), r.getRight(), r.getBottom(), false);
     g.setGradientFill(gl); g.fillRoundedRectangle(r.reduced(2.0f), 2.0f);
-    auto f = Fonts::get().print(14.5f);
+    auto f = Fonts::get().print(16.0f);
     g.setFont(f);
     juce::String t = szValueText(prm, v).toUpperCase();
     if (sz_param_info(prm)->kind == PK_CHOICE && (prm == P_PM_SRC || prm == P_F_MODSRC || (prm >= P_MOD1 && prm <= P_MOD_END)))
@@ -499,7 +501,7 @@ void Panel::programMenu(juce::Component *target)
 void Panel::layout()
 {
     hits.clear();
-    auto f = Fonts::get().print(10.6f);
+    auto f = Fonts::get().print(CELL_PRINT);
     for (int r = 0; r < 6; r++)
         for (int c = 0; c < 6; c++) {
             auto &cell = CELLS[r][c];
@@ -708,15 +710,15 @@ void Panel::paint(juce::Graphics &g)
         g.drawEllipse(OCX - ORX, OCY - ORY, 2 * ORX, 2 * ORY, 2.2f);
         g.drawEllipse(OCX - IRX, OCY - IRY, 2 * IRX, 2 * IRY, 2.0f);
         /* the tables */
-        auto f = F.print(9.6f);
+        auto f = F.print(10.8f);
         g.setFont(f); g.setColour(PRINT);
         for (int i = 0; i < 16; i++) {
             float x = i < 7 ? 166.0f : 238.0f, y = 92.0f + 11.2f * (float)(i < 7 ? i : i - 7);
-            g.drawText(juce::String::fromUTF8(SOURCES[i]), Rectangle<float>(x, y, 110, 11), juce::Justification::left);
+            g.drawText(juce::String::fromUTF8(SOURCES[i]), Rectangle<float>(x, y - 0.5f, 110, 12), juce::Justification::left);
         }
         for (int i = 0; i < 16; i++) {
             float x = i < 9 ? 622.0f : 690.0f, y = 92.0f + 11.2f * (float)(i < 9 ? i : i - 9);
-            g.drawText(DESTS[i], Rectangle<float>(x, y, 110, 11), juce::Justification::left);
+            g.drawText(DESTS[i], Rectangle<float>(x, y - 0.5f, 110, 12), juce::Justification::left);
         }
         /* the MIDI LED */
         bool midi = now() - midiAt < 90;
@@ -808,7 +810,7 @@ void Panel::paint(juce::Graphics &g)
         g.drawLine(x1, y0, x1, y1, 1.2f); g.drawLine(x1, y1, x2, y1, 1.2f); g.drawLine(x2, y1, x2, y0, 1.2f);
     }
     {
-        auto f = F.print(10.6f);
+        auto f = F.print(CELL_PRINT);
         g.setFont(f);
         for (auto &h : hits) {
             auto &cell = CELLS[h.row][h.col];
@@ -869,7 +871,7 @@ static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections
         g.setColour(s.c.withAlpha(0.35f));
         g.drawLine(s.r.getX(), s.r.getBottom(), s.r.getX(), s.r.getBottom() + 214.0f, 1.0f);
     }
-    auto lf = F.print(14.0f);
+    auto lf = F.print(16.0f);
     for (auto &c : pal) {
         auto b = c->getBounds().toFloat();
         if (auto *f = dynamic_cast<Fader *>(c.get())) {
@@ -884,13 +886,13 @@ static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections
             }
             if (sz_param_min(f->prm) < 0) { g.setColour(PRINT.withAlpha(0.8f)); g.drawLine(t.getRight() + 5.0f, t.getCentreY(), t.getRight() + 12.0f, t.getCentreY(), 1.0f); }
             g.setFont(lf); g.setColour(PRINT);
-            g.drawFittedText(f->label, Rectangle<int>((int)b.getX() - 4, (int)b.getY() - 2, (int)b.getWidth() + 8, 14), juce::Justification::centred, 1, 0.7f);
+            g.drawFittedText(f->label, Rectangle<int>((int)b.getX() - 6, (int)b.getY() - 5, (int)b.getWidth() + 12, 18), juce::Justification::centred, 1, 0.7f);
         } else if (auto *l = dynamic_cast<LedList *>(c.get())) {
             g.setFont(lf); g.setColour(PRINT);
-            g.drawFittedText(l->label, Rectangle<int>((int)b.getX(), (int)b.getY() - 20, (int)b.getWidth(), 14), juce::Justification::centredLeft, 1, 0.7f);
+            g.drawFittedText(l->label, Rectangle<int>((int)b.getX(), (int)b.getY() - 23, (int)b.getWidth() + 10, 18), juce::Justification::centredLeft, 1, 0.7f);
         } else if (auto *se = dynamic_cast<Select *>(c.get())) {
             g.setFont(lf); g.setColour(PRINT);
-            g.drawText(se->label, Rectangle<float>(b.getX(), b.getY() - 17.0f, b.getWidth(), 14.0f), juce::Justification::centredLeft);
+            g.drawText(se->label, Rectangle<float>(b.getX(), b.getY() - 20.0f, b.getWidth(), 18.0f), juce::Justification::centredLeft);
             g.setColour(Colour(0x30ffffff)); g.drawLine(b.getX() + 3, b.getBottom() + 0.7f, b.getRight() - 3, b.getBottom() + 0.7f, 0.8f);
         }
     }
