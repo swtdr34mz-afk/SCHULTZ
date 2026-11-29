@@ -42,31 +42,32 @@ SzProcessor::SzProcessor()
         sent[i] = -1.0f;
     }
     engine = sz_new(44100.0f);
-    uiScale.store(lastScale());
+    {   /* the view and its sizes last used (a new instance opens as the last one closed) */
+        static const float D[NVIEW] = { 0.85f, 1.0f, 1.0f };
+        auto xml = juce::XmlDocument::parse(juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ").getChildFile("settings.xml"));
+        for (int i = 0; i < NVIEW; i++)
+            viewScale[i].store(xml ? (float)juce::jlimit(0.4, 2.0, xml->getDoubleAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), D[i])) : D[i]);
+        view.store(xml ? juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", 0)) : 0);
+    }
     loadUserPresets();
 }
 
-/* the size last used, in Documents/SCHULTZ/settings.xml (beside the presets): a new instance opens at it */
+/* the view and its sizes last used, in Documents/SCHULTZ/settings.xml (beside the presets) */
 static juce::File settingsFile()
 {
     return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ").getChildFile("settings.xml");
 }
-float SzProcessor::lastScale()
-{
-    if (auto xml = juce::XmlDocument::parse(settingsFile()))
-        return (float)juce::jlimit(0.4, 1.5, xml->getDoubleAttribute("uiScale", 0.85));
-    return 0.85f;
-}
-void SzProcessor::rememberScale(float s)
+void SzProcessor::rememberView()
 {
     juce::XmlElement xml("SCHULTZSETTINGS");
     if (auto old = juce::XmlDocument::parse(settingsFile())) xml = *old;
-    xml.setAttribute("uiScale", (double)juce::jlimit(0.4f, 1.5f, s));
+    for (int i = 0; i < NVIEW; i++) xml.setAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), (double)viewScale[i].load());
+    xml.setAttribute("view", view.load());
     settingsFile().getParentDirectory().createDirectory();
     xml.writeTo(settingsFile());
 }
 
-SzProcessor::~SzProcessor() { sz_free(engine); }
+SzProcessor::~SzProcessor() { cancelPendingUpdate(); sz_free(engine); }
 
 bool SzProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
 {
@@ -106,6 +107,104 @@ void SzProcessor::handleMidi(const juce::MidiMessage &m)
         else if (cc == 120 || cc == 123) sz_all_off(engine);
         else sz_cc(engine, cc, (float)v / 127.0f);   /* (1 mod wheel, 2 breath, CONTROL X, 74 around the CUTOFF knob) */
     } else if (m.isAllNotesOff()) sz_all_off(engine);
+    else if (m.isSysEx()) {   /* a program dump from the hardware (or a librarian): it becomes the sound being played */
+        auto *d = m.getRawData();
+        int n = m.getRawDataSize();
+        if (n >= SZ_SYSEX_LEN && d[1] == 0x3E && d[2] == 0x0B) {
+            const juce::SpinLock::ScopedTryLockType lock(dumpLock);
+            if (lock.isLocked()) {
+                for (int i = 0; i < SZ_NPARAM; i++) dumpIn[(size_t)i] = raw[(size_t)i]->load();
+                if (sz_sysex_decode(d, n, dumpIn.data()) >= 0) { dumpWaiting = true; triggerAsyncUpdate(); }
+            }
+        }
+    }
+}
+
+void SzProcessor::handleAsyncUpdate()
+{
+    std::vector<float> v;
+    {
+        const juce::SpinLock::ScopedLockType lock(dumpLock);
+        if (!dumpWaiting) return;
+        v = dumpIn; dumpWaiting = false;
+    }
+    applyValues(v);
+}
+
+void SzProcessor::applyValues(const std::vector<float> &v)
+{
+    for (int i = 0; i < SZ_NPARAM; i++) {
+        auto *p = params[(size_t)i];
+        p->beginChangeGesture();
+        p->setValueNotifyingHost(p->convertTo0to1(juce::jlimit(sz_param_min(i), sz_param_max(i), v[(size_t)i])));
+        p->endChangeGesture();
+    }
+    soundArrived.store(soundArrived.load() + 1);
+}
+
+/* ------------------------------------------------------------------------------ SysEx files --- */
+static void collectDumps(const juce::File &f, std::vector<std::vector<juce::uint8>> &out)
+{
+    juce::MemoryBlock mb;
+    if (!f.loadFileAsData(mb)) return;
+    auto *d = (const juce::uint8 *)mb.getData();
+    size_t n = mb.getSize();
+    if (n >= 4 && d[0] == 'M' && d[1] == 'T' && d[2] == 'h' && d[3] == 'd') {   /* a MIDI file: its SysEx events */
+        juce::MemoryInputStream in(mb, false);
+        juce::MidiFile mf;
+        if (!mf.readFrom(in)) return;
+        for (int t = 0; t < mf.getNumTracks(); t++)
+            for (auto *e : *mf.getTrack(t))
+                if (e->message.isSysEx()) {
+                    auto *r = e->message.getRawData();
+                    out.emplace_back(r, r + e->message.getRawDataSize());
+                }
+        return;
+    }
+    for (size_t i = 0; i < n; i++)   /* raw SysEx: every F0 .. F7 */
+        if (d[i] == 0xF0) {
+            size_t j = i + 1;
+            while (j < n && d[j] != 0xF7) j++;
+            if (j < n) out.emplace_back(d + i, d + j + 1);
+            i = j;
+        }
+}
+
+juce::String SzProcessor::importDumps(const juce::File &f)
+{
+    std::vector<std::vector<juce::uint8>> msgs;
+    collectDumps(f, msgs);
+    std::vector<std::vector<float>> sounds;
+    std::vector<float> cur((size_t)SZ_NPARAM);
+    for (int i = 0; i < SZ_NPARAM; i++) cur[(size_t)i] = value(i);
+    for (auto &m : msgs) {
+        auto v = cur;
+        if (sz_sysex_decode(m.data(), (int)m.size(), v.data()) >= 0) sounds.push_back(std::move(v));
+    }
+    if (sounds.empty()) return "No SCHULTZ / Pulse sounds in this file (it needs program dumps: F0 3E 0B ...).";
+    if (sounds.size() == 1) { applyValues(sounds[0]); return {}; }
+    auto base = f.getFileNameWithoutExtension().toUpperCase().retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_").trim().substring(0, 15).trim();
+    if (base.isEmpty()) base = "SYSEX";
+    int first = -1;
+    for (size_t i = 0; i < sounds.size(); i++) {
+        auto name = base + " " + juce::String((int)i + 1).paddedLeft('0', 2);
+        if (savePresetValues(name, sounds[i], false) < 0) return "Could not save the sounds in " + presetFolder().getFullPathName();
+    }
+    loadUserPresets();
+    for (size_t i = 0; i < userPresets.size(); i++)
+        if (userPresets[i].name == base + " 01") { first = SZ_NPRESETS + (int)i; break; }
+    if (first >= 0) setCurrentProgram(first);
+    return juce::String((int)sounds.size()) + " sounds imported as USER presets: " + base + " 01 ... " + juce::String((int)sounds.size()).paddedLeft('0', 2);
+}
+
+bool SzProcessor::exportSysex(const juce::File &f)
+{
+    float v[SZ_NPARAM];
+    for (int i = 0; i < SZ_NPARAM; i++) v[i] = value(i);
+    unsigned char m[SZ_SYSEX_LEN];
+    sz_sysex_encode(v, 0, m);
+    f.deleteFile();
+    return f.replaceWithData(m, SZ_SYSEX_LEN);
 }
 
 void SzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
@@ -199,15 +298,23 @@ void SzProcessor::loadUserPresets()
 
 int SzProcessor::savePreset(const juce::String &name)
 {
+    std::vector<float> v((size_t)SZ_NPARAM);
+    for (int i = 0; i < SZ_NPARAM; i++) v[(size_t)i] = value(i);
+    return savePresetValues(name, v);
+}
+
+int SzProcessor::savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload)
+{
     auto clean = name.trim().toUpperCase().substring(0, 20);
     if (clean.isEmpty()) return -1;
     juce::XmlElement xml("SCHULTZPRESET");
     xml.setAttribute("name", clean);
     xml.setAttribute("version", 1);
-    for (int i = 0; i < SZ_NPARAM; i++) xml.setAttribute("p" + juce::String(i), (double)value(i));
+    for (int i = 0; i < SZ_NPARAM; i++) xml.setAttribute("p" + juce::String(i), (double)v[(size_t)i]);
     auto folder = presetFolder();
     folder.createDirectory();
     if (!xml.writeTo(folder.getChildFile(juce::File::createLegalFileName(clean) + ".schultz"))) return -1;
+    if (!reload) return 0;
     loadUserPresets();
     for (size_t i = 0; i < userPresets.size(); i++)
         if (userPresets[i].name == clean) {
@@ -224,7 +331,8 @@ void SzProcessor::getStateInformation(juce::MemoryBlock &dest)
     auto state = apvts.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     xml->setAttribute("program", program);
-    xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("view", view.load());
+    for (int i = 0; i < NVIEW; i++) xml->setAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), (double)viewScale[i].load());
     copyXmlToBinary(*xml, dest);
 }
 
@@ -233,7 +341,11 @@ void SzProcessor::setStateInformation(const void *data, int size)
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, size));
     if (!xml || !xml->hasTagName(apvts.state.getType())) return;
     program = juce::jlimit(0, getNumPrograms() - 1, xml->getIntAttribute("program", 0));
-    uiScale.store((float)juce::jlimit(0.4, 1.5, xml->getDoubleAttribute("uiScale", (double)lastScale())));
+    view.store(juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", view.load())));
+    for (int i = 0; i < NVIEW; i++) {
+        auto a = i == 0 ? juce::String("uiScale") : "uiScale" + juce::String(i);
+        viewScale[i].store((float)juce::jlimit(0.4, 2.0, xml->getDoubleAttribute(a, (double)viewScale[i].load())));
+    }
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
 }
 

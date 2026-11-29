@@ -1,5 +1,5 @@
 /* SCHULTZ: the engine's tests, a CPU check and the demo sounds (WAV files).
- *   cc -O2 demo.c ../dsp/schultz.c ../dsp/params.c ../dsp/params_data.c ../dsp/presets.c -lm && ./demo */
+ *   cc -O2 demo.c ../dsp/schultz.c ../dsp/params.c ../dsp/params_data.c ../dsp/presets.c ../dsp/sysex.c -lm && ./demo */
 #include "../dsp/schultz.h"
 #include "../dsp/presets.h"
 #include <math.h>
@@ -193,6 +193,31 @@ int main(void)
         }
         char m[64]; snprintf(m, sizeof m, "80 random patches: finite, peak %.2f", worst);
         CHECK(b == 0 && worst < 6.0f, m);
+    }
+    /* SysEx: every factory sound out as the hardware's program dump and back - the same sound (the clock's two extra
+       note values and SCHULTZ's own settings aside); the checksum; a wrong header is refused */
+    {
+        int bad = 0;
+        for (int i = 0; i < SZ_NPRESETS; i++) {
+            float a[SZ_NPARAM], b[SZ_NPARAM];
+            unsigned char m[SZ_SYSEX_LEN];
+            sz_preset_values(i, a);
+            sz_sysex_encode(a, i, m);
+            int sum = 0;
+            for (int j = 6; j < 75; j++) sum += m[j];
+            if ((sum & 0x7F) != m[75]) bad++;
+            for (int j = 0; j < SZ_NPARAM; j++) b[j] = -999.0f;
+            if (sz_sysex_decode(m, SZ_SYSEX_LEN, b) != i) bad++;
+            for (int j = 0; j < SZ_NPARAM; j++) {
+                if (b[j] == -999.0f) continue;   /* (not in the dump) */
+                if (j == P_AR_CLOCK && (a[j] == 16 || a[j] == 17)) continue;
+                if (j == P_AR_TEMPO && a[j] > SZ_TEMPO_MID && fabsf(a[j] - b[j]) <= 1.0f) continue;   /* (2 BPM steps) */
+                if (fabsf(a[j] - b[j]) > 0.01f) { bad++; printf("  sysex %s: %s %.0f -> %.0f\n", SZ_PRESETS[i].name, sz_param_info(j)->name, a[j], b[j]); }
+            }
+        }
+        unsigned char m[SZ_SYSEX_LEN] = { 0xF0, 0x3E, 0x0C };
+        float v[SZ_NPARAM];
+        CHECK(bad == 0 && sz_sysex_decode(m, SZ_SYSEX_LEN, v) == -1, "sysex: every factory sound round trips");
     }
     /* CPU: 20 s of four PARA keys, three oscillators each, at each quality */
     {
