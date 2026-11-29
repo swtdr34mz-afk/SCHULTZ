@@ -4,6 +4,11 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.1.3
+<!-- no-announce -->
+New: a Mac installer (.pkg). Double-click it and the VST3, the AU and the standalone app go into the right folders - no copying and no Terminal (xattr) step any more. The first time, macOS asks once: System Settings -> Privacy & Security -> Open Anyway. Under Customize you can leave parts out.
+Based on the installer Adrian Dantas (github.com/adriandantas) built for HYDRATE - thank you!
+
 ## 0.1.2
 - Larger print on the front's parameter matrix, its source and destination tables, and on the faders' and lists' names, easier to read (users found it too small). For the smallest print the RACK view and A+ make the front as large as you like.
 
