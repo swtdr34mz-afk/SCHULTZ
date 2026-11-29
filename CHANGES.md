@@ -1,0 +1,16 @@
+# SCHULTZ – changes
+
+The newest first. To release a new version: raise the number in VERSION and put its notes here under
+"## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
+downloads are built into it, and the website and the Discord post follow.
+
+## 0.1.0
+- First version: a mono synth after a German 2U rack mono synth of 1996, with its front panel and its parameter matrix - six rows, six endless encoders (the first one red), Mode and Shift, the 3-digit LED display, the mod table in the orange oval.
+- Three oscillators: pulse with PW, saw and triangle; OSC 2 with cross modulation, sync to OSC 3 and keytrack on/off; pink noise; a mixer that overdrives the filter from about 40.
+- One self-oscillating 24 dB ladder filter with keytrack, ENV 1 and velocity, plus a cutoff modulation with its own source.
+- Two envelopes with keytrack and four trigger modes, LFO 1 (five shapes, three of them also clock-synced), LFO 2 with delay, pitch modulation and four mod units with 16 sources and 16 destinations.
+- Portamento (normal or fingered), an arpeggiator (off / on / hold, 1-10 octaves, note values and 16 rhythms, up / down / alt / random and assign) and a PARA mode for up to 8 keys.
+- Below the front a fader section (as on JD-NEIN) with every parameter at hand: faders, LED lists and small displays for the long lists (sources, destinations, clock), in colour-coded sections.
+- MIDI CC 74 moves the cutoff around the knob; right-click on any encoder or parameter for the DAW's menu (MIDI Learn).
+- 32 factory sounds: basses, leads, PARA chords, arps, FX and drums.
+- VST3 for Windows, VST3 / AU / Standalone for the Mac, VST3 / LV2 / Standalone for Linux.
