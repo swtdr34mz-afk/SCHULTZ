@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
 /* The hardware's program dump (SysEx), as its manual's appendix lists it: F0 3E 0B <device> <00 program | 01 bulk>
- * <program> then 69 bytes of sound (6..74), a checksum (the sum of 6..74, bit 7 cleared) and F7 - 77 bytes. */
+ * <program> then 69 bytes of sound (6..74), a checksum (the sum of 6..74, bit 7 cleared) and F7 - 77 bytes.
+ * Real dumps differ from the appendix in one place: in a bulk dump (01) bytes 65 and 66 come swapped - the cutoff
+ * mod amount first, then its source (seen in the same sounds dumped singly and in a bulk, OS 2.01). */
 #include "schultz.h"
 
 /* the dump's bytes 6..74, in order: the parameter and how its byte maps to it */
@@ -32,8 +34,15 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 int sz_sysex_decode(const unsigned char *m, int len, float *v)
 {
     if (len < 77 || m[0] != 0xF0 || m[1] != 0x3E || m[2] != 0x0B || (m[4] != 0x00 && m[4] != 0x01) || m[76] != 0xF7) return -1;
+    unsigned char d[69];
+    for (int i = 0; i < 69; i++) d[i] = m[6 + i] & 0x7F;
+    {   /* the cutoff mod: source and amount, in the order this dump has them (a source is 0..15, an amount mostly not) */
+        int swap = m[4] == 0x01;
+        if (d[59 + swap] > 15 && d[60 - swap] <= 15) swap = !swap;
+        if (swap) { unsigned char t = d[59]; d[59] = d[60]; d[60] = t; }
+    }
     for (int i = 0; i < 69; i++) {
-        int b = m[6 + i] & 0x7F, p = MAP[i].p, x;
+        int b = d[i], p = MAP[i].p, x;
         switch (MAP[i].how) {
         case OFF64: x = b - 64; break;
         case TUNE: x = (b - 64) / 2 - ((b - 64) < 0 && ((b - 64) & 1) ? 1 : 0); break;   /* 0..127 -> -32..+31 */
@@ -43,6 +52,7 @@ int sz_sysex_decode(const unsigned char *m, int len, float *v)
         case SKIP: continue;
         default: x = b; break;
         }
+        if (sz_param_info(p)->kind == PK_CHOICE && x > (int)sz_param_max(p) && p != P_PORTA_MODE) x = 0;   /* (unknown: the first) */
         v[p] = (float)clamp(x, (int)sz_param_min(p), (int)sz_param_max(p));
     }
     return m[5];

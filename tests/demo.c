@@ -218,6 +218,15 @@ int main(void)
         unsigned char m[SZ_SYSEX_LEN] = { 0xF0, 0x3E, 0x0C };
         float v[SZ_NPARAM];
         CHECK(bad == 0 && sz_sysex_decode(m, SZ_SYSEX_LEN, v) == -1, "sysex: every factory sound round trips");
+        /* a bulk dump has the cutoff mod's amount and source swapped (as the hardware sends it) */
+        float a[SZ_NPARAM];
+        sz_preset_values(0, a);
+        a[P_F_MODSRC] = MS_LFO2; a[P_F_MOD] = 23;
+        sz_sysex_encode(a, 3, m);
+        m[4] = 0x01;
+        unsigned char t = m[65]; m[65] = m[66]; m[66] = t;
+        sz_sysex_decode(m, SZ_SYSEX_LEN, v);
+        CHECK(v[P_F_MODSRC] == MS_LFO2 && v[P_F_MOD] == 23, "sysex: a bulk dump's cutoff mod (swapped bytes)");
     }
     /* CPU: 20 s of four PARA keys, three oscillators each, at each quality */
     {

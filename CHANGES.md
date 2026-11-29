@@ -6,7 +6,7 @@ downloads are built into it, and the website and the Discord post follow.
 
 ## 0.1.1
 - A bar above the front: program back / next, the program list, STORE (saving was hidden behind Shift + Store before), size A- / A+.
-- Hardware sounds: LOAD .SYX / .MID reads program dumps (one sound is played right away, a bulk becomes USER presets); SAVE AS .SYX writes the sound as a program dump; dumps arriving over MIDI are played too.
+- Hardware sounds: LOAD .SYX / .MID reads program dumps (one sound is played right away, a bulk becomes USER presets); SAVE AS .SYX writes the sound as a program dump; dumps arriving over MIDI are played too. Checked with 407 sounds from real Pulse dumps.
 - Three views: FULL, RACK (only the original front) or FADERS (only the faders, can be made much bigger); each keeps its own size, up to 200 %.
 - Bigger print in the fader section.
 - DRIVE BASS rebuilt: two saws an octave apart, warmer grit instead of the thin buzz.
