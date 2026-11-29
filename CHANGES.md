@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.1.2
+- Larger print on the front's parameter matrix, its source and destination tables, and on the faders' and lists' names, easier to read (users found it too small). For the smallest print the RACK view and A+ make the front as large as you like.
+
 ## 0.1.1
 - A bar above the front: program back / next, the program list, STORE (saving was hidden behind Shift + Store before), size A- / A+.
 - Hardware sounds: LOAD .SYX / .MID reads program dumps (one sound is played right away, a bulk becomes USER presets); SAVE AS .SYX writes the sound as a program dump; dumps arriving over MIDI are played too.
