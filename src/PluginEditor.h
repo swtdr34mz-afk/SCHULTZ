@@ -75,6 +75,61 @@ private:
     Panel &panel;
 };
 
+/* ------------------------------------------------------------------- the palette (below the front, as on JD-NEIN) --- */
+/* a fader for a number parameter */
+class Fader : public juce::Component, public juce::TooltipClient
+{
+public:
+    Fader(Panel &p, int param, juce::String label) : panel(p), prm(param), label(std::move(label)) {}
+    void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    void mouseDrag(const juce::MouseEvent &) override;
+    void mouseUp(const juce::MouseEvent &) override;
+    void mouseDoubleClick(const juce::MouseEvent &) override;
+    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
+    juce::String getTooltip() override;
+    juce::Rectangle<float> track() const { return { (float)getWidth() * 0.5f - 2.5f, 22.0f, 5.0f, 150.0f }; }
+    Panel &panel;
+    int prm;
+    juce::String label;
+    float shown = -1000.0f;
+private:
+    float startV = 0;
+    bool menu = false;
+};
+
+/* a choice as a column of LEDs with their names: a click picks one */
+class LedList : public juce::Component, public juce::TooltipClient
+{
+public:
+    LedList(Panel &p, int param, juce::String label, std::vector<juce::String> names) : panel(p), prm(param), label(std::move(label)), names(std::move(names)) {}
+    void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    juce::String getTooltip() override;
+    Panel &panel;
+    int prm;
+    juce::String label;
+    std::vector<juce::String> names;
+    float shown = -1000.0f;
+};
+
+/* a choice with many values (sources, destinations, clock): a small LED window; a click lists them, the wheel steps */
+class Select : public juce::Component, public juce::TooltipClient
+{
+public:
+    Select(Panel &p, int param, juce::String label) : panel(p), prm(param), label(std::move(label)) {}
+    void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
+    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
+    juce::String getTooltip() override;
+    Panel &panel;
+    int prm;
+    juce::String label;
+    float shown = -1000.0f;
+};
+
+struct Section { juce::String title; juce::Rectangle<float> r; juce::Colour c; };
+
 /* a printed parameter in the matrix: where its main and its orange part sit */
 struct Hit { juce::Rectangle<float> main, alt; int row, col; };
 
@@ -90,7 +145,7 @@ public:
     void mouseDoubleClick(const juce::MouseEvent &) override;
     juce::String getTooltip() override;
 
-    static constexpr int W = 2000, H = 362;
+    static constexpr int W = 2000, RACK_H = 362, H = 1140;   /* the rack's front, the palette below it */
     SzProcessor &proc;
     int row = 5;                           /* the row the encoders edit (the VCF's, as the hardware starts) */
     bool shift = false;
@@ -114,6 +169,10 @@ private:
     void layout();
     const Hit *hitAt(juce::Point<float> p, bool &alt) const;
     std::vector<Hit> hits;
+    void buildPalette();
+    std::vector<std::unique_ptr<juce::Component>> pal;
+    std::vector<Section> sections;
+    juce::Image palCoat, palGrime;
     std::unique_ptr<Encoder> enc[6];
     Key store, compare, mode, shiftKey;
     Display display{ *this };

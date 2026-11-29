@@ -19,4 +19,13 @@ void releaseCaches();
 /* the 3-digit LED display: up to three characters, a '.' after one lights its point */
 void sevenSeg(juce::Graphics &g, juce::Rectangle<float> r, const juce::String &text, juce::Colour on);
 
+/* the palette below the front (as on JD-NEIN): slider caps lit by the lamp, the slots, LEDs, the printed bands */
+struct Light { float lx, ly, lz, vx, vy, vz; };
+extern const Light LAMP;
+juce::Image cap(juce::uint32 seed, float scale, float cx, float cy);   /* 52 x 44 units, the cap's centre at (26, 20) */
+constexpr float CAP_W = 52, CAP_H = 44, CAP_CX = 26, CAP_CY = 20;
+void sliderSlot(juce::Graphics &g, juce::Rectangle<float> r);
+void led(juce::Graphics &g, juce::Point<float> c, float r, juce::Colour col, float on);
+void stripe(juce::Graphics &g, juce::Rectangle<float> r, juce::Colour c, juce::uint32 seed);
+
 } // namespace sz_art

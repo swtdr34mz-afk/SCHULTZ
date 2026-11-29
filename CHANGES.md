@@ -10,6 +10,7 @@ downloads are built into it, and the website and the Discord post follow.
 - One self-oscillating 24 dB ladder filter with keytrack, ENV 1 and velocity, plus a cutoff modulation with its own source.
 - Two envelopes with keytrack and four trigger modes, LFO 1 (five shapes, three of them also clock-synced), LFO 2 with delay, pitch modulation and four mod units with 16 sources and 16 destinations.
 - Portamento (normal or fingered), an arpeggiator (off / on / hold, 1-10 octaves, note values and 16 rhythms, up / down / alt / random and assign) and a PARA mode for up to 8 keys.
+- Below the front a fader section (as on JD-NEIN) with every parameter at hand: faders, LED lists and small displays for the long lists (sources, destinations, clock), in colour-coded sections.
 - MIDI CC 74 moves the cutoff around the knob; right-click on any encoder or parameter for the DAW's menu (MIDI Learn).
 - 32 factory sounds: basses, leads, PARA chords, arps, FX and drums.
 - VST3 for Windows, VST3 / AU / Standalone for the Mac, VST3 / LV2 / Standalone for Linux.

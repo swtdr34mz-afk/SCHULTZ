@@ -44,6 +44,10 @@ bearbeiten die gewählte Zeile.
 - **MIDI CC 74** verschiebt den Cutoff um die Reglerstellung herum (64 = genau die Stellung); der Regler bleibt frei.
 - **▼ Store / ▲ Compare:** Programm zurück / vor. **Shift + Store** speichert den Sound unter einem Namen
   (`Dokumente/SCHULTZ/Presets`, eine `.schultz` je Sound).
+- **Die Fader-Sektion unten** (wie bei JD-NEIN): jeder Parameter direkt, ohne Menü – Fader für Werte (ziehen, Shift:
+  fein, Doppelklick: Grundwert, Mausrad), LED-Listen für wenige Auswahlwerte (anklicken), rote Anzeigefenster für
+  lange Listen wie Quellen, Ziele und Clock (Klick: Liste, Mausrad: weiter). Rechtsklick: das Menü der DAW. Front und
+  Fader zeigen immer dieselben Werte.
 - **Fenstergröße:** an der Ecke ziehen; sie wird mit dem Projekt gespeichert.
 
 ## The engine
