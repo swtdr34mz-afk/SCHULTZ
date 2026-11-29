@@ -7,7 +7,7 @@
 /* ------------------------------------------------------------------------------- parameters --- */
 juce::String szValueText(int i, float v)
 {
-    char t[32];
+    char t[48];
     sz_value_text(i, v, t, (int)sizeof t);
     return juce::String(t);
 }
@@ -22,14 +22,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout SzProcessor::createLayout()
         juce::ParameterID id{ paramId(i), 1 };
         if (d->kind == PK_CHOICE) {
             juce::StringArray ch;
-            for (int k = 0; k < d->count; k++) ch.add(d->choice[k]);
+            for (int k = 0; k <= d->max; k++) ch.add(d->choice[k]);
             layout.add(std::make_unique<juce::AudioParameterChoice>(id, d->name, ch, (int)def[i]));
-        } else if (d->kind == PK_SWITCH) {
-            layout.add(std::make_unique<juce::AudioParameterChoice>(id, d->name, juce::StringArray{ "OFF", "ON" }, def[i] > 0.5f ? 1 : 0));
         } else {
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                id, d->name, juce::NormalisableRange<float>(0.0f, 1.0f), def[i],
-                juce::AudioParameterFloatAttributes().withStringFromValueFunction([i](float v, int) { return szValueText(i, v); })));
+            layout.add(std::make_unique<juce::AudioParameterInt>(id, d->name, d->min, d->max, (int)def[i],
+                juce::AudioParameterIntAttributes().withStringFromValueFunction([i](int v, int) { return szValueText(i, (float)v); })));
         }
     }
     return layout;
@@ -57,8 +54,8 @@ static juce::File settingsFile()
 float SzProcessor::lastScale()
 {
     if (auto xml = juce::XmlDocument::parse(settingsFile()))
-        return (float)juce::jlimit(0.4, 1.5, xml->getDoubleAttribute("uiScale", 0.7));
-    return 0.7f;
+        return (float)juce::jlimit(0.4, 1.5, xml->getDoubleAttribute("uiScale", 0.85));
+    return 0.85f;
 }
 void SzProcessor::rememberScale(float s)
 {
@@ -96,6 +93,7 @@ void SzProcessor::sendParams(bool all)
 /* ------------------------------------------------------------------------------------ MIDI --- */
 void SzProcessor::handleMidi(const juce::MidiMessage &m)
 {
+    if (m.isNoteOn()) midiSeen.store(midiSeen.load() + 1);
     if (m.isNoteOn()) sz_note_on(engine, m.getNoteNumber(), m.getFloatVelocity());
     else if (m.isNoteOff()) sz_note_off(engine, m.getNoteNumber());
     else if (m.isPitchWheel()) sz_bend(engine, (float)(m.getPitchWheelValue() - 8192) / 8192.0f);
@@ -103,11 +101,10 @@ void SzProcessor::handleMidi(const juce::MidiMessage &m)
     else if (m.isAftertouch()) sz_pressure(engine, (float)m.getAfterTouchValue() / 127.0f);
     else if (m.isController()) {
         int cc = m.getControllerNumber(), v = m.getControllerValue();
-        if (cc == 1) sz_modwheel(engine, (float)v / 127.0f);
-        else if (cc == 64) sz_sustain(engine, v >= 64);
-        else if (cc == 74) sz_brightness(engine, (float)v / 127.0f);   /* (around the CUTOFF knob: the knob itself stays) */
-        else if (cc == 121) { sz_bend(engine, 0); sz_modwheel(engine, 0); sz_pressure(engine, 0); sz_brightness(engine, 0.5f); }
+        if (cc == 64) sz_sustain(engine, v >= 64);
+        else if (cc == 121) { sz_bend(engine, 0); sz_cc(engine, 1, 0); sz_cc(engine, 2, 0); sz_pressure(engine, 0); sz_brightness(engine, 0.5f); }
         else if (cc == 120 || cc == 123) sz_all_off(engine);
+        else sz_cc(engine, cc, (float)v / 127.0f);   /* (1 mod wheel, 2 breath, CONTROL X, 74 around the CUTOFF knob) */
     } else if (m.isAllNotesOff()) sz_all_off(engine);
 }
 
@@ -152,7 +149,7 @@ void SzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
 }
 
 /* -------------------------------------------------------------------------------- programs --- */
-static bool keptOnProgramChange(int i) { return i == P_QUALITY || i == P_VOLUME; }   /* (settings, not sound) */
+static bool keptOnProgramChange(int i) { return i == P_QUALITY; }   /* (settings, not sound) */
 
 void SzProcessor::setCurrentProgram(int index)
 {
@@ -195,7 +192,7 @@ void SzProcessor::loadUserPresets()
             u.name = xml->getStringAttribute("name", f.getFileNameWithoutExtension());
             u.v.resize((size_t)SZ_NPARAM);
             for (int i = 0; i < SZ_NPARAM; i++)
-                u.v[(size_t)i] = juce::jlimit(0.0f, sz_param_max(i), (float)xml->getDoubleAttribute("p" + juce::String(i), def[i]));
+                u.v[(size_t)i] = juce::jlimit(sz_param_min(i), sz_param_max(i), (float)xml->getDoubleAttribute("p" + juce::String(i), def[i]));
             userPresets.push_back(std::move(u));
         }
 }

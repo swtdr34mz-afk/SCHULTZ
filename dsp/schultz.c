@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
-/* SCHULTZ's engine (see schultz.h). Up to eight sets of three oscillators (MONO: one, PARA: one per key) into one
- * mixer, the DRIVE stage and one ladder filter, all oversampled; the envelopes, the LFOs, glide and the arpeggiator
- * run once a sample at the output rate. */
+/* SCHULTZ's engine (see schultz.h). Up to eight sets of three oscillators (MONO: one, PARA: one per key) into the
+ * mixer's overdrive and one ladder filter, all oversampled; the envelopes, the LFOs, the modulations, portamento and
+ * the arpeggiator run once a sample at the output rate. */
 #include "schultz.h"
-#include "fx.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,13 +19,13 @@ static inline float tanh_f(float x)      /* a cheap tanh (to +-1 by |x| = 3) */
     x = clampf(x, -3.0f, 3.0f);
     return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
 }
-static inline float blep(float t, float dt)   /* PolyBLEP: the step's correction at phase t */
+static inline float blep(float t, float dt)
 {
     if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
     if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
     return 0.0f;
 }
-static inline float blamp(float t, float dt)  /* PolyBLAMP: the kink's correction (the triangle's corners) */
+static inline float blamp(float t, float dt)
 {
     if (t < dt) { t = t / dt - 1.0f; return -t * t * t / 3.0f; }
     if (t > 1.0f - dt) { t = (t - 1.0f) / dt + 1.0f; return t * t * t / 3.0f; }
@@ -35,15 +34,58 @@ static inline float blamp(float t, float dt)  /* PolyBLAMP: the kink's correctio
 static inline uint32_t rnd(uint32_t *s) { *s ^= *s << 13; *s ^= *s >> 17; *s ^= *s << 5; return *s; }
 static inline float rndf(uint32_t *s) { return (float)(rnd(s) >> 8) * (2.0f / 16777216.0f) - 1.0f; }   /* -1..1 */
 static inline float mtof(float n) { return 440.0f * exp2f((n - 69.0f) / 12.0f); }
-static inline float ktime(float v) { return 0.001f * powf(10000.0f, v); }          /* 1 ms .. 10 s */
-static inline float bip(float v) { return (v - 0.5f) * 2.0f; }                    /* -1..1 */
-static inline float curve2(float e) { return e * fabsf(e); }                       /* fine near the middle */
+/* an envelope phase's time: 0 under 2 ms, 127 about a minute */
+static inline float etime(float v) { return 0.0015f * expf(clampf(v, 0, 127) * 0.08344f); }
+/* an LFO's speed: 0 one cycle in two minutes, 16..127 in semitones up to 261.6 Hz (middle C) */
+static inline float lfo_hz(float s)
+{
+    s = clampf(s, 0, 127);
+    if (s >= 16.0f) return 261.63f * exp2f((s - 127.0f) / 12.0f);
+    return 0.0008f * powf(0.4307f / 0.0008f, s / 16.0f);
+}
+/* a modulation's amount on a pitch, in semitones for a full source (the hardware's table: 6 a semitone, 15 a fifth,
+   proportional above) */
+static float amt_semis(float a)
+{
+    static const float A[] = { 0, 6, 8, 10, 12, 13, 14, 15 }, S[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+    float m = fabsf(a), s;
+    if (m >= 15.0f) s = 7.0f * m / 15.0f;
+    else {
+        int i = 0;
+        while (i < 6 && m > A[i + 1]) i++;
+        s = S[i] + (S[i + 1] - S[i]) * (m - A[i]) / (A[i + 1] - A[i]);
+    }
+    return a < 0 ? -s : s;
+}
 
-/* the clock divisions in quarter notes */
-static const float DIVQ[NDV] = { 4, 2, 4.0f / 3.0f, 1.5f, 1, 2.0f / 3.0f, 0.75f, 0.5f, 1.0f / 3.0f, 0.375f, 0.25f,
-                                 1.0f / 6.0f, 0.125f };
+/* the clock's values in quarter notes: 1/1 .. 1/32, each straight, dotted and triplet */
+static const float CLKQ[18] = { 4, 6, 8.0f / 3, 2, 3, 4.0f / 3, 1, 1.5f, 2.0f / 3, 0.5f, 0.75f, 1.0f / 3,
+                                0.25f, 0.375f, 1.0f / 6, 0.125f, 0.1875f, 1.0f / 12 };
+/* the 16 rhythms: where in a bar (in 16ths) each note starts (the manual's diagram 9) */
+static const float R_ON[16][16] = {
+    { 0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15, -1 },
+    { 0, 2, 4, 7, 8, 10, 12, 15, -1 },
+    { 0, 2, 4, 6, 7, 8, 10, 12, 14, 15, -1 },
+    { 0, 2, 3, 4, 6, 8, 10, 11, 12, 14, -1 },
+    { 0, 2, 4, 5, 7, 8, 10, 12, 13, 15, -1 },
+    { 0, 1, 3, 5, 6, 8, 9, 11, 13, 14, -1 },
+    { 0, 2, 4, 6, 8, 9, 11, 13, 14, -1 },
+    { 0, 2, 4, 6, 7, 9, 10, 12, 14, -1 },
+    { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, -1 },
+    { 0, 1, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14, -1 },
+    { 0, 1, 3, 4, 6, 7, 9, 10, 11, 12, 14, -1 },
+    { 0, 1, 3, 4, 6, 8, 9, 11, 12, 14, -1 },
+    { 0, 2, 4, 6, 8, 9, 11, 13, 14, 15, -1 },
+    { 0, 1.333f, 2, 2.667f, 4, 5.333f, 6, 6.667f, 8, 9.333f, 10, 10.667f, 12, 13.333f, 14, 14.667f },
+    { 0, 1.16f, 2, 3.16f, 4, 5.16f, 6, 7.16f, 8, 9.16f, 10, 11.16f, 12, 13.16f, 14, 15.16f },
+    { 0, 2.667f, 4, 6.667f, 8, 10.667f, 12, 14.667f, -1 },
+};
+static int r_count(int r) { int n = 0; while (n < 16 && R_ON[r][n] >= 0.0f) n++; return n; }
+/* LFO 1's clocked lengths (SPEED picks one: slow to fast), in quarter notes: 8 bars .. 1/32 */
+static const float LCLK[21] = { 32, 24, 16, 12, 8, 6, 4, 3, 2, 1.5f, 4.0f / 3, 1, 0.75f, 2.0f / 3, 0.5f, 0.375f,
+                                1.0f / 3, 0.25f, 0.1875f, 1.0f / 6, 0.125f };
 
-/* the half-band decimators (polyphase IIR, Laurent de Soras' design), 2 to 1: 2x, 4x and 8x to the stage below */
+/* the half-band decimators (polyphase IIR, Laurent de Soras' design) */
 static const float HB_2[10] = { 0.035572986325f, 0.132792135946f, 0.268223042129f, 0.415490782908f, 0.554392021337f,
                                 0.674172987728f, 0.772192382352f, 0.850958174092f, 0.915586680728f, 0.972370292771f };
 static const float HB_4[5] = { 0.043751628948f, 0.165966743828f, 0.346406252508f, 0.569034401011f, 0.837719989175f };
@@ -66,46 +108,39 @@ static inline float hb_down(hb_t *h, const float *c, int nc, float in0, float in
 /* ---------------------------------------------------------------- the parts --- */
 enum { ST_IDLE, ST_ATTACK, ST_DECAY, ST_SUSTAIN, ST_RELEASE };
 typedef struct { int stage; float lvl; } env_t;
-typedef struct { float ph, sh, sg, target, val; } lfo_t;
 
-/* one key's three oscillators (MONO uses the first) */
 typedef struct {
-    int note, on;                        /* on: the key is held (or the last chord rings out) */
-    float gain;                          /* fades in and out (no clicks as keys come and go in PARA) */
-    float c, t, r;                       /* glide: the pitch now, its target, LCT's rate */
-    float ph[3], lp[3];                  /* the oscillators' phases, their edges */
-    float drift[3][2];                   /* each oscillator's slow analog wander */
+    int note, on;
+    float gain;
+    float c, t, r;                       /* portamento: the pitch now, its target, its rate */
+    float ph[3], lp[3];
+    float drift[3][2];
 } slot_t;
 
 struct sz {
     float sr, osr;
     int os, offline;
-    float p[SZ_NPARAM], ps[SZ_NPARAM];   /* the parameters, and the knobs smoothed */
+    float p[SZ_NPARAM], ps[SZ_NPARAM];
     float smooth;
-    /* the keys */
-    int held[NHELD], nheld;              /* in the order played */
+    int held[NHELD], nheld;
     int sus, sustained[128];
     int latched[NHELD], nlatched, latch_fresh;
     int gate;
-    float vel, bendv, mw, at, bright, rand_note;
+    float vel, bendv, mw, at, breath, ctrlx, bright;
     slot_t sl[SZ_PARA];
     int last_note;
     uint32_t seed;
-    float y[4], fbz, dcx, dcy;           /* the ladder, the DC blocker */
+    float y[4], fbz, dcx, dcy;
+    float pk[7];
     hb_t hb[3];
-    env_t fe, ae;
-    lfo_t lfo[2];
-    float lfo_fade;                      /* LFO 1's DELAY: from 0 at a new phrase to 1 */
-    /* the clock */
+    env_t env[2];
+    float l1ph, l1sh, l1val, l2ph, l2val, l2fade;
     float host_bpm;
     double host_ppq, ppq;
     int host_playing;
-    /* the arpeggiator */
     long arp_step;
     int arp_idx, arp_dir, arp_note, arp_gate_on, arp_first;
     double arp_off_at;
-    fx_t *fx;
-    int fx_trig;
 };
 
 /* ------------------------------------------------------------------ parameters --- */
@@ -113,23 +148,17 @@ static void set_os(sz_t *k)
 {
     int q = (int)k->p[P_QUALITY];
     int os = q == Q_ECO ? 1 : q == Q_HIGH ? 2 : q == Q_ULTRA ? 4 : q == Q_MAX ? 8 : (k->offline ? 8 : 4);
-    if (os != k->os) {
-        k->os = os;
-        k->osr = k->sr * (float)os;
-        memset(k->hb, 0, sizeof k->hb);
-    }
+    if (os != k->os) { k->os = os; k->osr = k->sr * (float)os; memset(k->hb, 0, sizeof k->hb); }
 }
-
 void sz_param(sz_t *k, int p, float v)
 {
     if (p < 0 || p >= SZ_NPARAM) return;
-    v = clampf(v, 0.0f, sz_param_max(p));
+    v = clampf(roundf(v), sz_param_min(p), sz_param_max(p));
     k->p[p] = v;
-    if (SZ_PARAMS[p].kind == PK_CHOICE || SZ_PARAMS[p].kind == PK_SWITCH) k->ps[p] = v;
+    if (SZ_PARAMS[p].kind == PK_CHOICE) k->ps[p] = v;
     if (p == P_QUALITY) set_os(k);
 }
 float sz_get(const sz_t *k, int p) { return p >= 0 && p < SZ_NPARAM ? k->p[p] : 0.0f; }
-
 void sz_defaults(sz_t *k)
 {
     for (int i = 0; i < SZ_NPARAM; i++) { k->p[i] = SZ_PARAMS[i].def; k->ps[i] = k->p[i]; }
@@ -147,68 +176,60 @@ sz_t *sz_new(float sr)
     for (int s = 0; s < SZ_PARA; s++) {
         slot_t *q = &k->sl[s];
         q->note = 48; q->c = q->t = 48.0f;
-        for (int o = 0; o < 3; o++) q->ph[o] = 0.13f + 0.29f * (float)o + 0.07f * (float)s;   /* (free-running, not in step) */
+        for (int o = 0; o < 3; o++) q->ph[o] = 0.13f + 0.29f * (float)o + 0.07f * (float)s;
     }
-    k->fx = fx_new(sr > 1000.0f ? sr : 44100.0f);
     sz_set_rate(k, sr);
     sz_defaults(k);
     return k;
 }
-void sz_free(sz_t *k) { if (k) { fx_free(k->fx); free(k); } }
-
+void sz_free(sz_t *k) { free(k); }
 void sz_set_rate(sz_t *k, float sr)
 {
     k->sr = sr > 1000.0f ? sr : 44100.0f;
     k->os = 0;
     set_os(k);
-    k->smooth = 1.0f - expf(-1.0f / (0.004f * k->sr));
-    if (k->fx) fx_set_rate(k->fx, k->sr);
+    k->smooth = 1.0f - expf(-1.0f / (0.006f * k->sr));
     sz_all_off(k);
 }
 
 /* ---------------------------------------------------------------------- the keys --- */
-static int arp_active(const sz_t *k) { return k->p[P_AR_ON] > 0.5f; }
-static int para(const sz_t *k) { return (int)k->p[P_VMODE] == VM_PARA && !arp_active(k); }
+static int arp_on(const sz_t *k) { return (int)k->p[P_AR_ACTIVE] != AA_OFF; }
+static int para(const sz_t *k) { return (int)k->p[P_VOICES] == VO_PARA && !arp_on(k); }
 
-static void env_trigger(sz_t *k, env_t *e) { e->stage = ST_ATTACK; (void)k; }
-
+/* a new note's envelopes, by their TRIGGER: single (only from silence) or retrigger (every note); 1 from zero, 2 from
+   where it is */
 static void triggers(sz_t *k, int was_gate)
 {
-    if (!was_gate || (int)k->p[P_TRIG] == TR_MULTI) {
-        env_trigger(k, &k->fe);
-        env_trigger(k, &k->ae);
-        k->fx_trig = 1;
+    for (int e = 0; e < 2; e++) {
+        int t = (int)k->p[P_E(e, 5)];
+        int retrig = t == TR_RETRIG1 || t == TR_RETRIG2;
+        if (was_gate && !retrig) continue;
+        if (t == TR_SINGLE1 || t == TR_RETRIG1) k->env[e].lvl = 0.0f;
+        k->env[e].stage = ST_ATTACK;
     }
-    if (!was_gate) {
-        k->lfo_fade = 0.0f;
-        k->rand_note = rndf(&k->seed);
-        if (k->p[P_L1_KEY] > 0.5f) { k->lfo[0].ph = 0; k->lfo[0].sh = rndf(&k->seed); }
-    }
+    int t1 = (int)k->p[P_E1_TRIG];
+    if (!was_gate || t1 == TR_RETRIG1 || t1 == TR_RETRIG2) k->l2fade = 0.0f;   /* LFO 2's DELAY starts over */
+    if (!was_gate && (int)k->p[P_L1_SHAPE] == L1_SH && k->p[P_L1_SPEED] < 0.5f) k->l1sh = rndf(&k->seed);
 }
 
-/* a slot's new note (glide from where it was) */
 static void slot_set(sz_t *k, slot_t *q, int note, int legato)
 {
     q->note = note;
     q->t = (float)note;
-    int gm = (int)k->p[P_GL_MODE];
-    int glide = gm == GL_ON || (gm == GL_LEGATO && legato);
-    if (!glide) q->c = q->t;
-    q->r = fabsf(q->t - q->c) / (0.001f * powf(5000.0f, k->p[P_GL_TIME]));
+    int on = k->p[P_PORTA] > 0.5f && ((int)k->p[P_PORTA_MODE] == PM_NORMAL || legato);
+    if (!on) q->c = q->t;
+    float tm = 0.004f * powf(2500.0f, k->p[P_PORTA] / 127.0f);
+    q->r = fabsf(q->t - q->c) / tm;
 }
 
-/* MONO: the note the oscillators play, from the keys held (or the arpeggiator's note) */
 static void mono_assign(sz_t *k, int retrig)
 {
     int notes[NHELD], n = 0;
-    if (arp_active(k)) { if (k->arp_note >= 0) notes[n++] = k->arp_note; }
+    if (arp_on(k)) { if (k->arp_note >= 0) notes[n++] = k->arp_note; }
     else for (int i = 0; i < k->nheld; i++) notes[n++] = k->held[i];
     slot_t *q = &k->sl[0];
     if (n == 0) { k->gate = 0; return; }
-    int pri = (int)k->p[P_PRIORITY];
-    int lo = notes[0], hi = notes[0];
-    for (int i = 1; i < n; i++) { if (notes[i] < lo) lo = notes[i]; if (notes[i] > hi) hi = notes[i]; }
-    int note = pri == PRI_LOW ? lo : pri == PRI_HIGH ? hi : notes[n - 1];
+    int note = notes[n - 1];                 /* the last note played */
     int was = k->gate;
     if (note != q->note || !q->on || retrig) slot_set(k, q, note, was);
     q->on = 1;
@@ -218,25 +239,21 @@ static void mono_assign(sz_t *k, int retrig)
     if (retrig) triggers(k, was);
 }
 
-/* PARA: a new key takes a free slot (or the oldest one) */
 static void para_on(sz_t *k, int note)
 {
     int was = k->gate;
-    if (!was)                            /* a new chord: the old one's slots are free again */
-        for (int s = 0; s < SZ_PARA; s++) k->sl[s].on = 0;
+    if (!was) for (int s = 0; s < SZ_PARA; s++) k->sl[s].on = 0;
     int pick = -1;
     for (int s = 0; s < SZ_PARA && pick < 0; s++) if (k->sl[s].on && k->sl[s].note == note) pick = s;
     for (int s = 0; s < SZ_PARA && pick < 0; s++) if (!k->sl[s].on && k->sl[s].gain < 0.02f) pick = s;
     for (int s = 0; s < SZ_PARA && pick < 0; s++) if (!k->sl[s].on) pick = s;
-    if (pick < 0) {                      /* all eight held: the oldest key gives its slot up */
+    if (pick < 0) {
         int oldest = k->held[0];
         for (int s = 0; s < SZ_PARA; s++) if (k->sl[s].note == oldest) pick = s;
         if (pick < 0) pick = 0;
     }
-    slot_t *q = &k->sl[pick];
-    /* glide in PARA: from the note this slot played last */
-    slot_set(k, q, note, was);
-    q->on = 1;
+    slot_set(k, &k->sl[pick], note, was);
+    k->sl[pick].on = 1;
     k->gate = 1;
     k->last_note = note;
     triggers(k, was);
@@ -260,14 +277,16 @@ void sz_note_on(sz_t *k, int note, float vel)
     if (k->nheld >= NHELD) { memmove(&k->held[0], &k->held[1], sizeof(int) * (NHELD - 1)); k->nheld--; }
     k->held[k->nheld++] = note;
     k->vel = vel;
-    if (arp_active(k)) {
-        if (k->latch_fresh || (k->p[P_AR_LATCH] < 0.5f && k->nheld == 1)) { k->nlatched = 0; k->latch_fresh = 0; }
+    if (arp_on(k)) {
+        int hold = (int)k->p[P_AR_ACTIVE] == AA_HOLD;
+        if (k->latch_fresh || (!hold && k->nheld == 1)) { k->nlatched = 0; k->latch_fresh = 0; }
         int dup = 0;
         for (int i = 0; i < k->nlatched; i++) if (k->latched[i] == note) dup = 1;
-        if (!dup && k->nlatched < NHELD) k->latched[k->nlatched++] = note;
-        if (!k->arp_first && k->arp_note < 0) {   /* the first key starts the pattern now */
+        if (!dup && k->nlatched < 10) k->latched[k->nlatched++] = note;   /* (up to 10 notes, as the hardware) */
+        if (!k->arp_first && k->arp_note < 0) {
             k->arp_first = 1;
-            if (!(k->p[P_AR_SYNC] > 0.5f && k->host_playing)) { k->ppq = 0; k->arp_step = -1; }
+            if (!(k->p[P_AR_TEMPO] <= SZ_TEMPO_MID && k->host_playing)) k->ppq = 0;
+            k->arp_step = -1;            /* (the first key plays at once) */
             k->arp_idx = -1; k->arp_dir = 1;
         }
         return;
@@ -281,57 +300,53 @@ void sz_note_off(sz_t *k, int note)
     if (note < 0 || note > 127) return;
     if (k->sus) { k->sustained[note] = 1; return; }
     held_remove(k, note);
-    if (arp_active(k)) {
+    if (arp_on(k)) {
         if (k->nheld == 0) {
-            if (k->p[P_AR_LATCH] > 0.5f) k->latch_fresh = 1;
+            if ((int)k->p[P_AR_ACTIVE] == AA_HOLD) k->latch_fresh = 1;
             else { k->nlatched = 0; k->arp_first = 0; }
-        } else if (k->p[P_AR_LATCH] < 0.5f) {
+        } else if ((int)k->p[P_AR_ACTIVE] != AA_HOLD) {
             for (int i = 0; i < k->nlatched; i++)
                 if (k->latched[i] == note) { memmove(&k->latched[i], &k->latched[i + 1], sizeof(int) * (size_t)(k->nlatched - i - 1)); k->nlatched--; break; }
         }
         return;
     }
     if (para(k)) {
-        if (k->nheld == 0) { k->gate = 0; return; }   /* the last key: the chord rings out in the release */
+        if (k->nheld == 0) { k->gate = 0; return; }
         for (int s = 0; s < SZ_PARA; s++) if (k->sl[s].on && k->sl[s].note == note) k->sl[s].on = 0;
         return;
     }
-    if (k->nheld > 0) {
-        int keep = k->sl[0].note;
-        mono_assign(k, 0);               /* back to the key still held, no new attack (as a monosynth) */
-        if (keep != k->sl[0].note && (int)k->p[P_TRIG] == TR_MULTI) { env_trigger(k, &k->fe); env_trigger(k, &k->ae); }
-    } else k->gate = 0;
+    if (k->nheld > 0) mono_assign(k, 0);    /* back to the key still held (as a monosynth: no new attack) */
+    else k->gate = 0;
 }
 
 void sz_sustain(sz_t *k, int on)
 {
     k->sus = on;
-    if (!on)
-        for (int n = 0; n < 128; n++)
-            if (k->sustained[n]) { k->sustained[n] = 0; sz_note_off(k, n); }
+    if (!on) for (int n = 0; n < 128; n++) if (k->sustained[n]) { k->sustained[n] = 0; sz_note_off(k, n); }
 }
 void sz_bend(sz_t *k, float v) { k->bendv = clampf(v, -1, 1); }
-void sz_modwheel(sz_t *k, float v) { k->mw = clampf(v, 0, 1); }
 void sz_pressure(sz_t *k, float v) { k->at = clampf(v, 0, 1); }
 void sz_brightness(sz_t *k, float v) { k->bright = clampf(v, 0, 1); }
-void sz_transport(sz_t *k, float bpm, double ppq, int playing)
+void sz_cc(sz_t *k, int cc, float v)
 {
-    k->host_bpm = bpm;
-    k->host_ppq = ppq;
-    k->host_playing = playing;
+    v = clampf(v, 0, 1);
+    if (cc == 1) k->mw = v;
+    if (cc == 2) k->breath = v;
+    if (cc == (int)k->p[P_CTRLX]) k->ctrlx = v;
+    if (cc == 74) k->bright = v;
 }
+void sz_transport(sz_t *k, float bpm, double ppq, int playing) { k->host_bpm = bpm; k->host_ppq = ppq; k->host_playing = playing; }
 void sz_offline(sz_t *k, int on) { if (k->offline != on) { k->offline = on; set_os(k); } }
 
 void sz_all_off(sz_t *k)
 {
     k->nheld = 0; k->nlatched = 0; k->gate = 0; k->arp_note = -1; k->arp_first = 0; k->arp_gate_on = 0;
     memset(k->sustained, 0, sizeof k->sustained);
-    k->fe.stage = k->ae.stage = ST_IDLE; k->fe.lvl = k->ae.lvl = 0;
+    for (int e = 0; e < 2; e++) { k->env[e].stage = ST_IDLE; k->env[e].lvl = 0; }
     memset(k->y, 0, sizeof k->y);
     k->fbz = k->dcx = k->dcy = 0;
     memset(k->hb, 0, sizeof k->hb);
     for (int s = 0; s < SZ_PARA; s++) { k->sl[s].on = 0; k->sl[s].gain = 0; k->sl[s].lp[0] = k->sl[s].lp[1] = k->sl[s].lp[2] = 0; }
-    if (k->fx) fx_clear(k->fx);
 }
 
 /* ---------------------------------------------------------------- the arpeggiator --- */
@@ -342,15 +357,16 @@ static int arp_next(sz_t *k)
     int notes[NHELD];
     memcpy(notes, k->latched, sizeof(int) * (size_t)n);
     int mode = (int)k->p[P_AR_MODE];
-    if (mode != AM_ORDER)                                   /* sorted, low to high */
+    int assign = mode >= AM_AS_UP;
+    if (!assign)
         for (int i = 1; i < n; i++) for (int j = i; j > 0 && notes[j] < notes[j - 1]; j--) { int t = notes[j]; notes[j] = notes[j - 1]; notes[j - 1] = t; }
-    int octs = (int)k->p[P_AR_OCT] + 1, total = n * octs;
+    int octs = (int)k->p[P_AR_RANGE], total = n * octs;
     if (mode == AM_RANDOM) {
         int i = (int)(rnd(&k->seed) % (uint32_t)total);
         return (int)clampf((float)(notes[i % n] + 12 * (i / n)), 0, 127);
     }
     if (k->arp_idx < 0) { k->arp_idx = 0; k->arp_dir = 1; }
-    else if (mode == AM_ALT) {                              /* up and down, the ends not twice */
+    else if (mode == AM_ALT || mode == AM_AS_ALT) {
         if (total < 2) k->arp_idx = 0;
         else {
             int nx = k->arp_idx + k->arp_dir;
@@ -359,132 +375,119 @@ static int arp_next(sz_t *k)
         }
     } else k->arp_idx = (k->arp_idx + 1) % total;
     int i = k->arp_idx;
-    if (mode == AM_DOWN) i = total - 1 - i;
+    if (mode == AM_DOWN || mode == AM_AS_DOWN) i = total - 1 - i;
     return (int)clampf((float)(notes[i % n] + 12 * (i / n)), 0, 127);
 }
 
 static float clock_bpm(const sz_t *k)
 {
-    if (k->p[P_AR_SYNC] > 0.5f && k->host_bpm > 1.0f) return k->host_bpm;
-    return 40.0f + 200.0f * k->p[P_AR_RATE];
+    if (k->p[P_AR_TEMPO] <= SZ_TEMPO_MID) return k->host_bpm > 1.0f ? k->host_bpm : 120.0f;
+    return k->p[P_AR_TEMPO];
 }
 
 static void arp_tick(sz_t *k)
 {
-    int on = arp_active(k);
+    int on = arp_on(k);
     if (!on || k->nlatched == 0) {
         if (k->arp_note >= 0 || k->arp_gate_on) {
-            k->arp_note = -1; k->arp_gate_on = 0;
-            k->gate = 0;
+            k->arp_note = -1; k->arp_gate_on = 0; k->gate = 0;
             if (!on && k->nheld) { if (para(k)) for (int i = 0; i < k->nheld; i++) para_on(k, k->held[i]); else mono_assign(k, 1); }
         }
         k->arp_first = 0;
         return;
     }
-    double L = DIVQ[(int)k->p[P_AR_DIV]];
     double pos = k->ppq;
-    double pair = floor(pos / (2.0 * L)), in = pos - pair * 2.0 * L;
-    double sw = clampf(k->p[P_AR_SWING], 0.1f, 0.9f);
-    long step = (long)pair * 2 + (in >= L * 2.0 * sw ? 1 : 0);
+    int clk = (int)k->p[P_AR_CLOCK];
+    long step;
+    double off;
+    if (clk < 18) {
+        double L = CLKQ[clk];
+        step = (long)floor(pos / L);
+        off = ((double)step + 0.5) * L;
+    } else {
+        int r = clk - 18, n = r_count(r);
+        long bar = (long)floor(pos / 4.0);
+        double in = (pos - (double)bar * 4.0) * 4.0;   /* in 16ths */
+        int idx = 0;
+        while (idx + 1 < n && in >= R_ON[r][idx + 1]) idx++;
+        step = bar * n + idx;
+        double next = idx + 1 < n ? R_ON[r][idx + 1] : 16.0;
+        off = (double)bar * 4.0 + (R_ON[r][idx] + (next - R_ON[r][idx]) * 0.6) / 4.0;
+    }
     if (step != k->arp_step) {
         k->arp_step = step;
         int note = arp_next(k);
-        double gl = clampf(k->p[P_AR_GATE], 0.02f, 1.0f);
-        k->arp_off_at = pos + L * gl * (gl >= 0.999f ? 2.0 : 1.0);
+        k->arp_off_at = off;
         if (note >= 0) {
-            int was = k->arp_gate_on;
+            if (k->arp_gate_on) k->gate = 0;      /* (a new attack each step) */
             k->arp_note = note;
             k->arp_gate_on = 1;
-            if (was) k->gate = (int)k->p[P_GL_MODE] == GL_LEGATO && gl >= 0.999f;   /* (a new attack each step, unless legato) */
             mono_assign(k, 1);
         }
     }
-    if (k->arp_gate_on && pos >= k->arp_off_at && k->p[P_AR_GATE] < 0.999f) { k->arp_gate_on = 0; k->gate = 0; }
+    if (k->arp_gate_on && pos >= k->arp_off_at) { k->arp_gate_on = 0; k->gate = 0; }
 }
 
 /* ------------------------------------------------------------------------ envelopes --- */
-static float env_tick(env_t *e, const float *adsr, float dt, int gate)
+static float env_tick(env_t *e, const float *P, int base, float dt, int gate, float key)
 {
+    float kscale = exp2f((key - 64.0f) / 12.0f * P[base + 4] / 32.0f);   /* KEYTRACK: the phases longer or shorter by the note */
     if (!gate && e->stage != ST_IDLE && e->stage != ST_RELEASE) e->stage = ST_RELEASE;
+    float s = P[base + 2] / 127.0f;
     switch (e->stage) {
     case ST_IDLE: break;
     case ST_ATTACK:
-        /* an RC charging towards a little past the top: fast at the start, as an analog attack is */
-        e->lvl += (1.25f - e->lvl) * (1.0f - expf(-dt / (ktime(adsr[0]) * 0.55f)));
+        e->lvl += (1.25f - e->lvl) * (1.0f - expf(-dt / (etime(P[base]) * kscale * 0.55f)));
         if (e->lvl >= 1.0f) { e->lvl = 1.0f; e->stage = ST_DECAY; }
         break;
-    case ST_DECAY: {
-        float s = adsr[2];
-        e->lvl = s + (e->lvl - s) * expf(-dt / (ktime(adsr[1]) * 0.25f));
+    case ST_DECAY:
+        e->lvl = s + (e->lvl - s) * expf(-dt / (etime(P[base + 1]) * kscale * 0.25f));
         if (fabsf(e->lvl - s) < 0.001f) e->stage = ST_SUSTAIN;
         break;
-    }
-    case ST_SUSTAIN: e->lvl = adsr[2]; break;
+    case ST_SUSTAIN: e->lvl = s; break;
     case ST_RELEASE:
-        e->lvl *= expf(-dt / (ktime(adsr[3]) * 0.25f));
+        e->lvl *= expf(-dt / (etime(P[base + 3]) * kscale * 0.25f));
         if (e->lvl < 0.0003f) { e->lvl = 0; e->stage = ST_IDLE; }
         break;
     }
     return e->lvl;
 }
 
-/* ----------------------------------------------------------------------- the LFOs --- */
-static float lfo_tick(sz_t *k, int m, float hz, float dt)
+/* one oscillator's sample: pulse (pw 0.01..0.5), saw or triangle */
+static inline float osc_wave(float ph, float dt, int shape, float pw)
 {
-    lfo_t *l = &k->lfo[m];
-    l->ph += hz * dt;
-    if (l->ph >= 1.0f) { l->ph -= floorf(l->ph); l->sh = rndf(&k->seed); l->target = rndf(&k->seed); }
-    float p = l->ph;
-    /* S+G: the random steps glided (a smooth wander) */
-    l->sg += (l->target - l->sg) * clampf(hz * dt * 4.0f, 0.0f, 1.0f);
-    switch ((int)k->p[m ? P_L2_SHAPE : P_L1_SHAPE]) {
-    case LS_TRI: l->val = 1.0f - 4.0f * fabsf(p - 0.5f); break;
-    case LS_SQR: l->val = p < 0.5f ? 1.0f : -1.0f; break;
-    case LS_SAW: l->val = 1.0f - 2.0f * p; break;
-    case LS_RAMP: l->val = 2.0f * p - 1.0f; break;
-    case LS_SH: l->val = l->sh; break;
-    default: l->val = l->sg; break;
+    switch (shape) {
+    case SH_PULSE: {
+        float q = ph + 1.0f - pw; q -= floorf(q);
+        return ((ph < pw ? 1.0f : -1.0f) + blep(ph, dt) - blep(q, dt) - (2.0f * pw - 1.0f)) * 0.9f;
     }
-    return l->val;
-}
-
-/* one oscillator's sample: SHAPE triangle (0) - saw (0.5) - square (1), the square narrowed by pw (0.5 .. 0.05) */
-static inline float osc_wave(float ph, float dt, float shape, float pw)
-{
-    float saw = 2.0f * ph - 1.0f - blep(ph, dt);
-    saw += 0.06f * (saw * saw - 0.3333f);                    /* (an analog ramp's slight curve) */
-    if (shape < 0.5f) {
+    case SH_TRI: {
         float tri = 1.0f - 4.0f * fabsf(ph - 0.5f);
         float h = ph + 0.5f; h -= floorf(h);
-        tri += 4.0f * dt * (blamp(ph, dt) - blamp(h, dt));
-        float x = shape * 2.0f;
-        return tri * (1.0f - x) + saw * x;
+        return tri + 4.0f * dt * (blamp(ph, dt) - blamp(h, dt));
     }
-    float q = ph + 1.0f - pw; q -= floorf(q);
-    float sq = (ph < pw ? 1.0f : -1.0f) + blep(ph, dt) - blep(q, dt) - (2.0f * pw - 1.0f);
-    float x = (shape - 0.5f) * 2.0f;
-    return saw * (1.0f - x) + sq * x * 0.82f;
+    default: {
+        float saw = 2.0f * ph - 1.0f - blep(ph, dt);
+        return saw + 0.06f * (saw * saw - 0.3333f);           /* (an analog ramp's slight curve) */
+    }
+    }
 }
 
 /* ------------------------------------------------------------------------- render --- */
-typedef struct {
-    float pitch, op[3], pw, shape, cutoff, res, lv[3], noise, ring, drive, lrate[2], amp, fenv;
-} modsum_t;
-
-static float msrc(sz_t *k, int s, const float *lfo, float fenv, float aenv)
+static void sources(sz_t *k, float *src, float l1, float l2)
 {
-    switch (s) {
-    case MS_LFO1: return lfo[0];
-    case MS_LFO2: return lfo[1];
-    case MS_FENV: return fenv;
-    case MS_AENV: return aenv;
-    case MS_VEL: return k->vel;
-    case MS_KEY: return ((float)k->last_note - 60.0f) / 24.0f;
-    case MS_MW: return k->mw;
-    case MS_AT: return k->at;
-    case MS_BEND: return k->bendv;
-    default: return k->rand_note;
-    }
+    float e1 = k->env[0].lvl, e2 = k->env[1].lvl;
+    float follow = k->sl[0].c + k->bendv * k->p[P_BEND];
+    src[MS_OFF] = 0; src[MS_LFO1] = l1; src[MS_LFO1_MW] = l1 * k->mw; src[MS_LFO1_AT] = l1 * k->at; src[MS_LFO2] = l2;
+    src[MS_LFO2_ENV1] = l2 * e1; src[MS_ENV1] = e1; src[MS_ENV2] = e2; src[MS_VEL] = k->vel;
+    src[MS_KEY] = ((float)k->last_note - 60.0f) / 90.0f; src[MS_FOLLOW] = (follow - 60.0f) / 90.0f;
+    src[MS_BEND] = k->bendv; src[MS_MW] = k->mw; src[MS_AT] = k->at; src[MS_BREATH] = k->breath; src[MS_CTRLX] = k->ctrlx;
+}
+/* a modulation into a pitch, in semitones: KEYTRACK and PITCH FOLLOW linear (45: 1:1), the rest by the table */
+static float pitch_mod(int s, float amt, const float *src)
+{
+    if (s == MS_KEY || s == MS_FOLLOW) return amt * 2.0f * src[s];
+    return amt_semis(amt) * src[s];
 }
 
 void sz_render(sz_t *k, float *L, float *R, int n)
@@ -495,97 +498,96 @@ void sz_render(sz_t *k, float *L, float *R, int n)
     for (int i = 0; i < n; i++) {
         for (int p = 0; p < SZ_NPARAM; p++) k->ps[p] += (k->p[p] - k->ps[p]) * k->smooth;
         const float *P = k->ps;
-        /* the clock */
         float bpm = clock_bpm(k);
-        if (k->p[P_AR_SYNC] > 0.5f && k->host_playing) k->ppq = k->host_ppq + (double)i * (double)k->host_bpm / 60.0 * (double)dt;
+        if (k->p[P_AR_TEMPO] <= SZ_TEMPO_MID && k->host_playing) k->ppq = k->host_ppq + (double)i * (double)k->host_bpm / 60.0 * (double)dt;
         else k->ppq += (double)bpm / 60.0 * (double)dt;
         arp_tick(k);
 
-        /* the envelopes (the matrix reads the values of the sample before) */
-        float fenv = k->fe.lvl, aenv = k->ae.lvl;
-        /* the LFOs */
-        modsum_t ms;
-        memset(&ms, 0, sizeof ms);
-        float lv[2] = { k->lfo[0].val, k->lfo[1].val };
-        for (int s = 0; s < SZ_SLOTS; s++) {
-            int dst = (int)k->p[MXP(s, MX_DEST)];
-            if (dst != MD_L1RATE && dst != MD_L2RATE) continue;
-            float v = msrc(k, (int)k->p[MXP(s, MX_SRC)], lv, fenv, aenv) * bip(P[MXP(s, MX_AMT)]);
-            ms.lrate[dst == MD_L2RATE] += v;
+        /* the sources (the LFOs of the sample before for the matrix's own speed modulation) */
+        float src[NMS];
+        sources(k, src, k->l1val, k->l2val);
+        /* the matrix: first what goes to MOD 1's amount, then everything */
+        float d[NMD];
+        memset(d, 0, sizeof d);
+        float amt[SZ_UNITS];
+        for (int u = 0; u < SZ_UNITS; u++) amt[u] = P[MUP(u, MU_AMT)];
+        for (int u = 1; u < SZ_UNITS; u++)
+            if ((int)k->p[MUP(u, MU_DEST)] == MD_MOD1_AMT) amt[0] += amt[u] * 2.0f * src[(int)k->p[MUP(u, MU_SRC)]];
+        amt[0] = clampf(amt[0], -64, 63);
+        for (int u = 0; u < SZ_UNITS; u++) {
+            int s = (int)k->p[MUP(u, MU_SRC)], dst = (int)k->p[MUP(u, MU_DEST)];
+            if (s == MS_OFF || dst == MD_MOD1_AMT) continue;
+            if (dst <= MD_O3_PITCH) d[dst] += pitch_mod(s, amt[u], src);
+            else d[dst] += amt[u] * 2.0f * src[s];
         }
-        float hz1;
-        if (k->p[P_L1_SYNC] > 0.5f) {    /* SYNC: the rate knob picks a clock division (left: slow) */
-            int d = (int)lroundf(P[P_L1_RATE] * (float)(NDV - 1));
-            hz1 = bpm / 60.0f / DIVQ[d];
-        } else hz1 = 0.05f * powf(1000.0f, P[P_L1_RATE]);
-        hz1 *= exp2f(ms.lrate[0] * 4.0f);
-        float hz2 = 0.05f * powf(1000.0f, P[P_L2_RATE]) * exp2f(ms.lrate[1] * 4.0f);
-        float l1 = lfo_tick(k, 0, hz1, dt), l2 = lfo_tick(k, 1, hz2, dt);
-        {   /* LFO 1's DELAY: it fades in after a new phrase starts */
-            float d = 5.0f * P[P_L1_DELAY] * P[P_L1_DELAY];
-            k->lfo_fade = d < 0.001f ? 1.0f : clampf(k->lfo_fade + dt / d, 0.0f, 1.0f);
-            l1 *= k->lfo_fade;
-        }
-        float lfo[2] = { l1, l2 };
-        for (int s = 0; s < SZ_SLOTS; s++) {
-            int dst = (int)k->p[MXP(s, MX_DEST)];
-            float v = msrc(k, (int)k->p[MXP(s, MX_SRC)], lfo, fenv, aenv) * curve2(bip(P[MXP(s, MX_AMT)]));
-            switch (dst) {
-            case MD_PITCH: ms.pitch += v * 24.0f; break;
-            case MD_O1: ms.op[0] += v * 24.0f; break;
-            case MD_O2: ms.op[1] += v * 24.0f; break;
-            case MD_O3: ms.op[2] += v * 24.0f; break;
-            case MD_PW: ms.pw += v; break;
-            case MD_SHAPE: ms.shape += v; break;
-            case MD_CUTOFF: ms.cutoff += v * 6.0f; break;
-            case MD_RES: ms.res += v; break;
-            case MD_LV1: ms.lv[0] += v; break;
-            case MD_LV2: ms.lv[1] += v; break;
-            case MD_LV3: ms.lv[2] += v; break;
-            case MD_NOISE: ms.noise += v; break;
-            case MD_RING: ms.ring += v; break;
-            case MD_DRIVE: ms.drive += v; break;
-            case MD_AMP: ms.amp += v; break;
-            case MD_FENV: ms.fenv += v; break;
-            default: break;
+        /* LFO 1: free (SPEED, modulated) or clocked (SPEED picks a length, the phase follows the clock) */
+        int l1s = (int)k->p[P_L1_SHAPE];
+        float l1;
+        {
+            int clk = l1s >= L1_TRI_CLK;
+            if (clk) {
+                int idx = (int)clampf(P[P_L1_SPEED] * 21.0f / 128.0f, 0, 20);
+                double ph = k->ppq / LCLK[idx];
+                k->l1ph = (float)(ph - floor(ph));
+            } else {
+                float hz = lfo_hz(P[P_L1_SPEED] + d[MD_L1_SPEED]);
+                float before = k->l1ph;
+                k->l1ph += hz * dt;
+                if (k->l1ph >= 1.0f) k->l1ph -= floorf(k->l1ph);
+                if (k->l1ph < before && !(l1s == L1_SH && P[P_L1_SPEED] < 0.5f)) k->l1sh = rndf(&k->seed);
             }
+            float p = k->l1ph;
+            int sh = clk ? (l1s == L1_TRI_CLK ? L1_TRI : l1s == L1_SAW_CLK ? L1_SAW : L1_PULSE) : l1s;
+            switch (sh) {
+            case L1_SINE: l1 = sinf(2.0f * PI_F * p); break;
+            case L1_TRI: l1 = 1.0f - 4.0f * fabsf(p - 0.5f); break;
+            case L1_SAW: l1 = 1.0f - 2.0f * p; break;
+            case L1_PULSE: l1 = p < 0.5f ? 1.0f : -1.0f; break;
+            default: l1 = k->l1sh; break;
+            }
+            k->l1val = l1;
         }
-        fenv = env_tick(&k->fe, &P[P_FE_A], dt, k->gate);
-        aenv = env_tick(&k->ae, &P[P_AE_A], dt, k->gate);
-
-        /* the pitches: vibrato (LFO 1's PITCH, and the mod wheel's), bend, tune */
-        static const float BENDS[8] = { 0, 1, 2, 3, 4, 5, 7, 12 };
-        float vib = l1 * (P[P_L1_PITCH] * P[P_L1_PITCH] * 12.0f + k->mw * P[P_MW_DEPTH] * 1.5f);
-        float common = ms.pitch + vib + k->bendv * BENDS[(int)k->p[P_BEND]] + bip(P[P_TUNE]);
-        float base[3], shape[3], pw[3];
-        static const int OCT[3] = { P_O1_OCT, P_O2_OCT, P_O3_OCT }, SEMI[3] = { P_O1_SEMI, P_O2_SEMI, P_O3_SEMI };
-        static const int SH[3] = { P_O1_SHAPE, P_O2_SHAPE, P_O3_SHAPE }, PWP[3] = { P_O1_PW, P_O2_PW, P_O3_PW };
-        for (int o = 0; o < 3; o++) {
-            base[o] = ((float)(int)k->p[OCT[o]] - 2.0f) * 12.0f + roundf(bip(k->p[SEMI[o]]) * 12.0f) + common + ms.op[o];
-            if (o == 1) base[o] += bip(P[P_O2_DETUNE]) * 0.5f;
-            if (o == 2) base[o] += bip(P[P_O3_DETUNE]) * 0.5f;
-            shape[o] = clampf(P[SH[o]] + ms.shape * 0.5f, 0, 1);
-            pw[o] = 0.5f - 0.45f * clampf(P[PWP[o]] + P[P_L1_PW] * (l1 * 0.5f + 0.5f) * 0.9f + ms.pw * 0.5f, 0, 1);
+        /* LFO 2: a triangle, fading in after DELAY */
+        float l2;
+        {
+            k->l2ph += lfo_hz(P[P_L2_SPEED]) * dt;
+            if (k->l2ph >= 1.0f) k->l2ph -= floorf(k->l2ph);
+            float dl = k->p[P_L2_DELAY] < 0.5f ? 0.0f : 0.002f * powf(30000.0f, (P[P_L2_DELAY] - 1.0f) / 126.0f);
+            k->l2fade = dl <= 0.0f ? 1.0f : clampf(k->l2fade + dt / dl, 0, 1);
+            l2 = (1.0f - 4.0f * fabsf(k->l2ph - 0.5f)) * k->l2fade;
+            k->l2val = l2;
         }
+        sources(k, src, l1, l2);
 
-        /* glide and each slot's fade */
+        float key = (float)k->last_note;
+        float e1 = env_tick(&k->env[0], P, P_E1_A, dt, k->gate, key);
+        float e2 = env_tick(&k->env[1], P, P_E2_A, dt, k->gate, key);
+
+        /* the pitches */
+        float common = pitch_mod((int)k->p[P_PM_SRC], P[P_PM_AMT], src) + d[MD_PITCH] + k->bendv * P[P_BEND] +
+                       12.0f * log2f(P[P_MASTER] / 440.0f);
+        float base[3];
+        static const int SEMI[3] = { P_O1_SEMI, P_O2_SEMI, P_O3_SEMI }, TUNE[3] = { P_O1_TUNE, P_O2_TUNE, P_O3_TUNE };
+        for (int o = 0; o < 3; o++) base[o] = P[SEMI[o]] + P[TUNE[o]] / 64.0f + common + d[MD_O1_PITCH + o];
+        int key2 = k->p[P_O2_KEY] > 0.5f;
+        int sh[3] = { (int)k->p[P_O1_SHAPE], (int)k->p[P_O2_SHAPE], (int)k->p[P_O3_SHAPE] };
+        float pw1 = 0.01f + 0.49f * clampf(P[P_O1_PW] + d[MD_PW1], 0, 127) / 127.0f;
+        float pw2 = 0.01f + 0.49f * clampf(P[P_O2_PW] + d[MD_PW2], 0, 127) / 127.0f;
+
+        /* portamento, each slot's fade */
         int npl = 0;
         const float fade = 1.0f - expf(-dt / 0.003f);
-        float gt = 0.001f * powf(5000.0f, P[P_GL_TIME]);
         for (int s = 0; s < SZ_PARA; s++) {
             slot_t *q = &k->sl[s];
-            float target = q->on ? 1.0f : 0.0f;
-            q->gain += (target - q->gain) * fade;
+            q->gain += ((q->on ? 1.0f : 0.0f) - q->gain) * fade;
             if (q->gain < 1e-4f && !q->on) { q->gain = 0; continue; }
             npl++;
-            float d = q->t - q->c;
-            if (d != 0.0f) {   /* glide: a constant time, an exponential approach in the last stretch (as an RC does) */
-                float st = (q->r > 0.0f ? q->r : 12.0f / gt) * dt;
-                float e = d * (1.0f - expf(-dt / (gt * 0.25f)));
-                float mv = fabsf(e) > st ? e : (d > 0 ? st : -st);
-                q->c = fabsf(d) <= fabsf(mv) ? q->t : q->c + mv;
+            float dd = q->t - q->c;
+            if (fabsf(dd) > 1e-6f) {
+                float st = q->r * dt;
+                q->c = fabsf(dd) <= st ? q->t : q->c + (dd > 0 ? st : -st);
             }
-            for (int o = 0; o < 3; o++) {   /* the analog wander: white noise smoothed twice (about 2 cents) */
+            for (int o = 0; o < 3; o++) {
                 const float a = 2.0f * PI_F * 0.5f * dt;
                 q->drift[o][0] += (rndf(&k->seed) * 7.0f - q->drift[o][0]) * a;
                 q->drift[o][1] += (q->drift[o][0] - q->drift[o][1]) * a;
@@ -593,83 +595,80 @@ void sz_render(sz_t *k, float *L, float *R, int n)
         }
         float pscale = npl > 1 ? 1.0f / (1.0f + 0.32f * (float)(npl - 1)) : 1.0f;
 
-        /* the mixer's gains (5 on the knob: unity; past it the drive stage starts to bite) */
-        #define LVL(v) (powf(clampf(v, 0, 1) * 1.4286f, 1.6f))
-        float g[3] = { LVL(P[P_LV_O1] + ms.lv[0]), LVL(P[P_LV_O2] + ms.lv[1]), LVL(P[P_LV_O3] + ms.lv[2]) };
-        float gn = LVL(P[P_LV_NOISE] + ms.noise), gr = LVL(P[P_LV_RING] + ms.ring);
-        float drive = clampf(P[P_DRIVE] + ms.drive * 0.5f, 0, 1);
+        /* the mixer: 40 on one oscillator reaches the overdrive */
+        float g[3] = { clampf(P[P_MX_O1] + d[MD_O1_LVL], 0, 127) / 40.0f, clampf(P[P_MX_O2] + d[MD_O2_LVL], 0, 127) / 40.0f,
+                       clampf(P[P_MX_O3] + d[MD_O3_LVL], 0, 127) / 40.0f };
+        float gn = clampf(P[P_MX_NOISE] + d[MD_NOISE], 0, 127) / 40.0f;
 
-        /* the filter's cutoff in octaves above 20 Hz (CC 74 moves it around the knob's place) */
-        float vel_f = 1.0f - P[P_F_VEL] * (1.0f - k->vel);
-        float ea = clampf(bip(P[P_F_ENV]) + ms.fenv, -1, 1);
-        float oct = P[P_CUTOFF] * 9.966f + (curve2(ea) * 0.6f + ea * 0.4f) * 9.0f * fenv * vel_f +
-                    ((k->sl[0].c - 60.0f) / 12.0f) * P[P_F_KEY] + ms.cutoff + curve2(bip(P[P_F_LFO])) * 5.0f * l1 +
-                    bip(k->bright) * 3.0f;
-        if (para(k)) oct = oct - ((k->sl[0].c - 60.0f) / 12.0f) * P[P_F_KEY] + ((float)k->last_note - 60.0f) / 12.0f * P[P_F_KEY];
-        float hz = 20.0f * exp2f(clampf(oct, -1.0f, 10.2f));
-        hz = clampf(hz, 8.0f, 0.42f * k->osr);
+        /* the cutoff in semitones (57 with KEYTRACK 32: the note's pitch); CC 74 moves it around the knob */
+        float vs = P[P_F_VEL] / 64.0f;
+        float velf = vs >= 0 ? 1.0f - vs * (1.0f - k->vel) : 1.0f + vs * k->vel;
+        float fk = para(k) ? (float)k->last_note : k->sl[0].c;
+        float semis = P[P_CUTOFF] + 3.0f + (fk - 60.0f) * P[P_F_KEY] / 32.0f + P[P_F_ENV] / 64.0f * 120.0f * e1 * velf +
+                      P[P_F_MOD] * 2.0f * src[(int)k->p[P_F_MODSRC]] + d[MD_CUTOFF] + (k->bright - 0.5f) * 72.0f;
+        float hz = clampf(mtof(clampf(semis, -10.0f, 136.0f)), 8.0f, 0.42f * k->osr);
         float gc = 1.0f - expf(-2.0f * PI_F * hz * odt);
-        float res = clampf(P[P_RES] + ms.res * 0.5f, 0, 1);
-        float kres = 1.5f * res;
-        int ft = (int)k->p[P_FTYPE];
+        float kres = 1.52f * clampf((P[P_RES] + d[MD_RES]) / 127.0f, 0, 1);
 
-        /* the oscillators' frequencies, per slot */
         float dts[SZ_PARA][3];
         for (int s = 0; s < SZ_PARA; s++) {
             slot_t *q = &k->sl[s];
             if (q->gain <= 0.0f) continue;
-            for (int o = 0; o < 3; o++)
-                dts[s][o] = clampf(mtof(q->c + base[o] + q->drift[o][1] * 0.024f), 1.0f, 0.45f * k->osr) * odt;
+            for (int o = 0; o < 3; o++) {
+                float nn = (o == 1 && !key2 ? 60.0f : q->c) + base[o] + q->drift[o][1] * 0.024f;
+                dts[s][o] = clampf(mtof(nn), 1.0f, o == 2 ? 4250.0f : 8500.0f) * odt;
+            }
         }
-
-        const float edge = 1.0f - expf(-2.0f * PI_F * 14000.0f * odt);   /* (the VCOs' edges, a hair rounded) */
+        const float edge = 1.0f - expf(-2.0f * PI_F * 14000.0f * odt);
         float acc[MAXOS];
         for (int ss = 0; ss < os; ss++) {
             float mx = 0.0f;
             for (int s = 0; s < SZ_PARA; s++) {
                 slot_t *q = &k->sl[s];
                 if (q->gain <= 0.0f) continue;
-                float ov[3];
+                /* OSC 3 first: it is SYNC's master and XMOD's partner */
+                float d3 = dts[s][2];
+                float o3 = osc_wave(q->ph[2], d3, sh[2], 0.5f);
+                float sq3 = q->ph[2] < 0.5f ? 1.0f : -1.0f;
+                q->ph[2] += d3;
                 int wrap = 0; float frac = 0;
-                for (int o = 0; o < 3; o++) {
-                    float d1 = dts[s][o];
-                    float w = osc_wave(q->ph[o], d1, shape[o], pw[o]);
-                    q->lp[o] += (w - q->lp[o]) * edge;
-                    ov[o] = q->lp[o];
-                    q->ph[o] += d1;
-                    if (o == 0 && q->ph[0] >= 1.0f) { q->ph[0] -= 1.0f; wrap = 1; frac = q->ph[0] / d1; }
-                    else if (o == 1 && k->p[P_O2_SYNC] > 0.5f && wrap) q->ph[1] = frac * d1;   /* SYNC: OSC 2 starts over with OSC 1 */
-                    if (q->ph[o] >= 1.0f) q->ph[o] -= floorf(q->ph[o]);
-                }
-                float ring = ov[0] * ov[1];
-                mx += (ov[0] * g[0] + ov[1] * g[1] + ov[2] * g[2] + ring * gr * 1.2f) * q->gain;
+                if (q->ph[2] >= 1.0f) { q->ph[2] -= 1.0f; wrap = 1; frac = q->ph[2] / d3; }
+                float d2 = dts[s][1];
+                float o2 = sh[1] == SH_XMOD ? -((q->ph[1] < pw2 ? 1.0f : -1.0f) * sq3) * 0.85f : osc_wave(q->ph[1], d2, sh[1], pw2);
+                q->ph[1] += d2;
+                if (k->p[P_O2_SYNC] > 0.5f && wrap) q->ph[1] = frac * d2;
+                if (q->ph[1] >= 1.0f) q->ph[1] -= floorf(q->ph[1]);
+                float d1 = dts[s][0];
+                float o1 = osc_wave(q->ph[0], d1, sh[0], pw1);
+                q->ph[0] += d1;
+                if (q->ph[0] >= 1.0f) q->ph[0] -= 1.0f;
+                float ov[3] = { o1, o2, o3 };
+                for (int o = 0; o < 3; o++) { q->lp[o] += (ov[o] - q->lp[o]) * edge; ov[o] = q->lp[o]; }
+                mx += (ov[0] * g[0] + ov[1] * g[1] + ov[2] * g[2]) * q->gain;
             }
             mx *= pscale;
-            mx += rndf(&k->seed) * gn * 0.8f;
-            /* DRIVE: the mixer pushed into the filter - up to a raw, asymmetric overdrive */
-            float gd = 1.0f + drive * drive * 9.0f;
-            float x = mx * 0.5f * gd;
-            x = tanh_f(x + 0.12f * drive) - tanh_f(0.12f * drive);
-            x *= 1.0f / (0.5f + 0.5f * sqrtf(gd));
+            {   /* pink noise (Paul Kellet's filter on white) */
+                float w = rndf(&k->seed), *b = k->pk;
+                b[0] = 0.99886f * b[0] + w * 0.0555179f; b[1] = 0.99332f * b[1] + w * 0.0750759f;
+                b[2] = 0.96900f * b[2] + w * 0.1538520f; b[3] = 0.86650f * b[3] + w * 0.3104856f;
+                b[4] = 0.55000f * b[4] + w * 0.5329522f; b[5] = -0.7616f * b[5] - w * 0.0168980f;
+                float pink = (b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + w * 0.5362f) * 0.2f;
+                b[6] = w * 0.115926f;
+                mx += pink * gn * 1.4f;
+            }
+            /* the mixer's output into the filter: slightly saturated by 40, flowing into total distortion */
+            float x = tanh_f(mx * 0.95f + 0.04f) - 0.03998f;
             /* the ladder: four stages, the feedback from the fourth */
             float fb = 0.5f * (k->y[3] + k->fbz);
             k->fbz = k->y[3];
-            float xin = x * 0.8f;
+            float xin = x * 0.75f;
             float u = tanh_f(xin * (1.0f + 1.1f * kres) - 4.0f * kres * (fb - 0.2f * xin));
             k->y[0] += gc * (u - k->y[0]); float t0 = tanh_f(k->y[0]);
             k->y[1] += gc * (t0 - k->y[1]); float t1 = tanh_f(k->y[1]);
             k->y[2] += gc * (t1 - k->y[2]);
             k->y[3] += gc * (tanh_f(k->y[2]) - k->y[3]);
-            float fo;
-            switch (ft) {
-            case FT_LP12: fo = k->y[1] * 0.9f; break;
-            case FT_BP: fo = (k->y[1] - k->y[3]) * 2.2f; break;
-            case FT_HP: fo = (u - 2.0f * k->y[0] + k->y[1]) * 0.9f; break;
-            default: fo = k->y[3]; break;
-            }
-            acc[ss] = fo * (1.0f + 0.5f * kres) * 1.25f;
+            acc[ss] = k->y[3] * (1.0f + 0.5f * kres) * 1.3f;
         }
-        /* down to the output rate */
         float o;
         if (os == 1) o = acc[0];
         else {
@@ -685,20 +684,15 @@ void sz_render(sz_t *k, float *L, float *R, int n)
         }
         float dc = o - k->dcx + 0.9995f * k->dcy;
         k->dcx = o; k->dcy = dc;
-        /* the VCA */
-        float vel_a = 1.0f - P[P_A_VEL] * (1.0f - k->vel);
-        float amp = aenv * vel_a * clampf(1.0f + ms.amp, 0.0f, 2.0f);
-        float vol = P[P_VOLUME];
-        float vca = tanh_f(dc * amp * 1.1f) / 1.1f;
-        float out = vca * vol * vol * 1.6f;
-        fx_params_t fp;
-        memset(&fp, 0, sizeof fp);
-        fp.rv_on = k->p[P_RV_ON] > 0.5f; fp.rv_type = (int)k->p[P_RV_TYPE];
-        fp.rv_decay = P[P_RV_DECAY]; fp.rv_mod = P[P_RV_MOD]; fp.rv_hicut = P[P_RV_TONE]; fp.rv_mix = P[P_RV_MIX];
-        fp.rv_pre = 0.08f; fp.rv_size = 0.75f; fp.rv_rate = 0.35f; fp.rv_locut = 0.4f;
-        if (fp.rv_on) fx_tick(k->fx, &fp, out, &L[i], &R[i], k->fx_trig);
-        else { L[i] = out; R[i] = out; }
-        k->fx_trig = 0;
+        /* the VCA: ENV 2, VOLUME, VELO SENS, PANNING */
+        float va = P[P_A_VEL] / 64.0f;
+        float velv = va >= 0 ? 1.0f - va * (1.0f - k->vel) : 1.0f + va * k->vel;
+        float vol = clampf(P[P_VOLUME] + d[MD_VOLUME], 0, 127) / 127.0f;
+        float out = tanh_f(dc * e2 * velv * 1.1f) / 1.1f * vol * vol * 1.25f;
+        float pan = clampf((P[P_PAN] + d[MD_PAN]) / 64.0f, -1, 1);
+        float a = (pan + 1.0f) * 0.25f * PI_F;
+        L[i] = out * cosf(a) * 1.4142f;
+        R[i] = out * sinf(a) * 1.4142f;
     }
     if (k->host_playing) k->host_ppq += (double)n * (double)k->host_bpm / 60.0 * (double)dt;
 }
@@ -706,10 +700,10 @@ void sz_render(sz_t *k, float *L, float *R, int n)
 /* ----------------------------------------------------------------------- the panel --- */
 int sz_sounding(const sz_t *k, int *notes, int max)
 {
-    if (k->ae.stage == ST_IDLE) return 0;
+    if (k->env[1].stage == ST_IDLE) return 0;
     int c = 0;
     for (int s = 0; s < SZ_PARA && c < max; s++) if (k->sl[s].gain > 0.5f) notes[c++] = k->sl[s].note;
     return c;
 }
-float sz_env(const sz_t *k, int which) { return which ? k->ae.lvl : k->fe.lvl; }
-float sz_lfo(const sz_t *k, int which) { return k->lfo[which & 1].val; }
+float sz_env(const sz_t *k, int which) { return k->env[which & 1].lvl; }
+float sz_lfo(const sz_t *k, int which) { return which ? k->l2val : k->l1val; }

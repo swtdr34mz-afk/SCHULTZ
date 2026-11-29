@@ -52,13 +52,14 @@ public:
 
     /* from the editor (the audio thread picks them up) */
     std::atomic<int> panicRequest{0};
-    std::atomic<float> uiScale{0.7f};         /* the window's size (the panel's scale), saved with the project */
+    std::atomic<float> uiScale{0.85f};         /* the window's size (the panel's scale), saved with the project */
     static float lastScale();                 /* the size last used (a new instance opens at it) */
     static void rememberScale(float s);
     juce::MidiKeyboardState keyboardState;    /* (the standalone's keys, from the computer keyboard) */
 
     /* for the panel (written each block) */
-    std::atomic<int> voices{0};
+    std::atomic<int> voices{0}, midiSeen{0};   /* (the MIDI LED) */
+    std::atomic<int> edited{0};               /* the sound changed since it was loaded (the display's E.) */
     std::atomic<float> envF{0}, envA{0}, lfo1{0}, lfo2{0};
     static constexpr int SCOPE = 4096;
     float scope[SCOPE] = {};

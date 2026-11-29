@@ -1,183 +1,147 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
-/* The factory sounds: each INIT with a few parameters changed. */
+/* The factory sounds: each INIT with a few parameters changed, in the hardware's own units. */
 #include "presets.h"
 
 #define E { -1, 0 }
-#define FE(a, d, s, r) { P_FE_A, a }, { P_FE_D, d }, { P_FE_S, s }, { P_FE_R, r }
-#define AE(a, d, s, r) { P_AE_A, a }, { P_AE_D, d }, { P_AE_S, s }, { P_AE_R, r }
-#define MOD(slot, src, dst, amt) { MXP(slot - 1, MX_SRC), src }, { MXP(slot - 1, MX_DEST), dst }, { MXP(slot - 1, MX_AMT), amt }
-#define ST(x) (0.5f + (float)(x) / 24.0f)          /* SEMI in semitones */
-#define CT(x) (0.5f + (float)(x) / 100.0f)         /* DETUNE in cents */
+#define E1(a, d, s, r) { P_E1_A, a }, { P_E1_D, d }, { P_E1_S, s }, { P_E1_R, r }
+#define E2(a, d, s, r) { P_E2_A, a }, { P_E2_D, d }, { P_E2_S, s }, { P_E2_R, r }
+#define MU(u, src, amt, dst) { MUP(u - 1, MU_SRC), src }, { MUP(u - 1, MU_AMT), amt }, { MUP(u - 1, MU_DEST), dst }
+#define ARP(act, rng, clk, mode) { P_AR_ACTIVE, act }, { P_AR_RANGE, rng }, { P_AR_CLOCK, clk }, { P_AR_MODE, mode }, { P_AR_TEMPO, SZ_TEMPO_MID }
 
 static const sz_set_t S_INIT[] = { E };
 
 /* ------------------------------------------------------------------- BASS --- */
-static const sz_set_t S_SCHULTZBASS[] = {   /* the signature: three oscillators, the low one a square, driven into the ladder */
-    { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.5f }, { P_O2_DETUNE, CT(9) }, { P_O3_SHAPE, 1.0f }, { P_O3_OCT, OCT_16 },
-    { P_LV_O1, 0.7f }, { P_LV_O2, 0.62f }, { P_LV_O3, 0.55f }, { P_DRIVE, 0.38f },
-    { P_CUTOFF, 0.34f }, { P_RES, 0.28f }, { P_F_ENV, 0.8f }, FE(0.0f, 0.5f, 0.22f, 0.32f), AE(0.0f, 0.5f, 0.85f, 0.3f), E };
-static const sz_set_t S_TECHNO[] = {   /* a short, hard techno bass: two squares, the drive up */
-    { P_O1_SHAPE, 0.92f }, { P_O1_PW, 0.25f }, { P_O2_SHAPE, 0.5f }, { P_O2_OCT, OCT_16 }, { P_LV_O1, 0.68f }, { P_LV_O2, 0.6f },
-    { P_DRIVE, 0.62f }, { P_CUTOFF, 0.3f }, { P_RES, 0.42f }, { P_F_ENV, 0.84f }, { P_F_VEL, 0.4f },
-    FE(0.0f, 0.42f, 0.0f, 0.3f), AE(0.0f, 0.46f, 0.0f, 0.32f), E };
-static const sz_set_t S_ACID[] = {   /* one saw, the resonance high, slides on held notes */
-    { P_O1_SHAPE, 0.5f }, { P_LV_O1, 0.72f }, { P_CUTOFF, 0.28f }, { P_RES, 0.7f }, { P_F_ENV, 0.82f }, { P_DRIVE, 0.45f },
-    { P_GL_MODE, GL_LEGATO }, { P_GL_TIME, 0.3f }, { P_F_VEL, 0.5f }, { P_A_VEL, 0.4f },
-    FE(0.0f, 0.4f, 0.05f, 0.32f), AE(0.0f, 0.5f, 1.0f, 0.3f), E };
-static const sz_set_t S_SUBSQUARE[] = {
-    { P_O1_SHAPE, 1.0f }, { P_O1_OCT, OCT_16 }, { P_O2_SHAPE, 0.0f }, { P_LV_O1, 0.66f }, { P_LV_O2, 0.4f },
-    { P_CUTOFF, 0.36f }, { P_F_ENV, 0.64f }, { P_DRIVE, 0.2f }, FE(0.0f, 0.5f, 0.3f, 0.3f), AE(0.0f, 0.5f, 1.0f, 0.3f), E };
-static const sz_set_t S_REESE[] = {   /* two saws apart, slowly beating */
-    { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.5f }, { P_O2_DETUNE, CT(22) }, { P_O3_DETUNE, CT(-14) }, { P_O3_SHAPE, 0.5f },
-    { P_O3_OCT, OCT_8 }, { P_LV_O1, 0.66f }, { P_LV_O2, 0.66f }, { P_LV_O3, 0.5f }, { P_FTYPE, FT_LP12 },
-    { P_CUTOFF, 0.42f }, { P_RES, 0.18f }, { P_F_ENV, 0.62f }, { P_DRIVE, 0.3f },
-    FE(0.05f, 0.62f, 0.55f, 0.4f), AE(0.01f, 0.5f, 1.0f, 0.32f), E };
-static const sz_set_t S_SYNCBASS[] = {
-    { P_O2_SYNC, 1 }, { P_O2_SEMI, ST(12) }, { P_LV_O1, 0.3f }, { P_LV_O2, 0.7f }, { P_O3_SHAPE, 1.0f }, { P_LV_O3, 0.5f },
-    { P_CUTOFF, 0.44f }, { P_RES, 0.2f }, { P_F_ENV, 0.72f }, { P_DRIVE, 0.36f }, MOD(1, MS_FENV, MD_O2, 0.74f),
-    FE(0.0f, 0.46f, 0.15f, 0.3f), AE(0.0f, 0.5f, 0.9f, 0.3f), E };
-static const sz_set_t S_RINGBASS[] = {   /* the ring modulator a fifth up: metal under a round bass */
-    { P_O1_SHAPE, 0.2f }, { P_O2_SEMI, ST(7) }, { P_O2_SHAPE, 0.1f }, { P_LV_O1, 0.6f }, { P_LV_RING, 0.55f },
-    { P_O3_SHAPE, 1.0f }, { P_LV_O3, 0.42f }, { P_CUTOFF, 0.38f }, { P_F_ENV, 0.74f }, { P_RES, 0.22f },
-    FE(0.0f, 0.46f, 0.2f, 0.3f), AE(0.0f, 0.5f, 0.8f, 0.3f), E };
+static const sz_set_t S_PULSEBASS[] = {   /* the classic: three saws a hair apart, the mixer just into overdrive */
+    { P_MX_O1, 38 }, { P_MX_O2, 34 }, { P_O2_TUNE, 6 }, { P_O3_SHAPE, SH_PULSE }, { P_O3_SEMI, -12 }, { P_MX_O3, 34 },
+    { P_CUTOFF, 30 }, { P_RES, 40 }, { P_F_ENV, 40 }, E1(0, 58, 20, 40), E2(0, 60, 110, 30), E };
+static const sz_set_t S_DRIVEBASS[] = {   /* the mixer pushed hard: the grit it is known for */
+    { P_O1_SHAPE, SH_PULSE }, { P_O1_PW, 90 }, { P_MX_O1, 90 }, { P_MX_O2, 70 }, { P_O2_SEMI, -12 }, { P_O2_TUNE, -5 },
+    { P_CUTOFF, 26 }, { P_RES, 70 }, { P_F_ENV, 46 }, { P_F_VEL, 24 }, E1(0, 52, 0, 40), E2(0, 56, 0, 36), E };
+static const sz_set_t S_ACID[] = {
+    { P_MX_O1, 46 }, { P_CUTOFF, 24 }, { P_RES, 98 }, { P_F_ENV, 44 }, { P_F_VEL, 30 }, { P_PORTA, 40 },
+    { P_PORTA_MODE, PM_FINGERED }, { P_A_VEL, 20 }, E1(0, 50, 6, 40), E2(0, 60, 127, 30), E };
+static const sz_set_t S_SUB[] = {
+    { P_O1_SHAPE, SH_TRI }, { P_O1_SEMI, -12 }, { P_MX_O1, 44 }, { P_O2_SHAPE, SH_PULSE }, { P_MX_O2, 20 },
+    { P_CUTOFF, 40 }, { P_F_ENV, 26 }, E1(0, 60, 30, 40), E2(0, 60, 127, 32), E };
+static const sz_set_t S_SYNCBASS[] = {   /* OSC 2 synced to OSC 3, ENV 1 sweeping its pitch */
+    { P_O2_SYNC, 1 }, { P_O2_SEMI, 12 }, { P_MX_O1, 0 }, { P_MX_O2, 44 }, { P_O3_SEMI, -12 }, { P_MX_O3, 28 },
+    MU(1, MS_ENV1, 40, MD_O2_PITCH), { P_CUTOFF, 44 }, { P_RES, 30 }, { P_F_ENV, 30 }, E1(0, 56, 10, 40), E2(0, 60, 120, 30), E };
+static const sz_set_t S_XMODBASS[] = {   /* cross modulation: OSC 2 XOR OSC 3, metal and growl */
+    { P_O2_SHAPE, SH_XMOD }, { P_O3_SEMI, 7 }, { P_MX_O1, 30 }, { P_MX_O2, 40 }, { P_CUTOFF, 36 }, { P_RES, 50 },
+    { P_F_ENV, 36 }, E1(0, 54, 14, 40), E2(0, 58, 110, 30), E };
 static const sz_set_t S_PLUCK[] = {
-    { P_O1_SHAPE, 0.68f }, { P_O2_SHAPE, 0.5f }, { P_O2_DETUNE, CT(7) }, { P_LV_O1, 0.64f }, { P_LV_O2, 0.5f },
-    { P_CUTOFF, 0.24f }, { P_RES, 0.4f }, { P_F_ENV, 0.84f }, { P_F_KEY, 0.7f },
-    FE(0.0f, 0.43f, 0.0f, 0.3f), AE(0.0f, 0.5f, 0.0f, 0.36f), E };
-static const sz_set_t S_BERLIN[] = {   /* a sequencer bass, dark, the envelope doing the work */
-    { P_O1_SHAPE, 0.5f }, { P_O3_SHAPE, 0.5f }, { P_O3_OCT, OCT_16 }, { P_O3_DETUNE, CT(4) }, { P_LV_O1, 0.66f }, { P_LV_O3, 0.6f },
-    { P_CUTOFF, 0.22f }, { P_RES, 0.5f }, { P_F_ENV, 0.78f }, { P_DRIVE, 0.25f }, { P_TRIG, TR_MULTI },
-    FE(0.0f, 0.46f, 0.08f, 0.4f), AE(0.0f, 0.5f, 0.5f, 0.38f), { P_RV_ON, 1 }, { P_RV_MIX, 0.16f }, E };
-static const sz_set_t S_FATSAW[] = {   /* all three saws, the filter wide open: big and raw */
-    { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.5f }, { P_O3_SHAPE, 0.5f }, { P_O2_DETUNE, CT(-11) }, { P_O3_DETUNE, CT(13) },
-    { P_O3_OCT, OCT_16 }, { P_LV_O1, 0.64f }, { P_LV_O2, 0.64f }, { P_LV_O3, 0.64f }, { P_DRIVE, 0.48f },
-    { P_CUTOFF, 0.46f }, { P_RES, 0.12f }, { P_F_ENV, 0.66f }, FE(0.0f, 0.55f, 0.35f, 0.34f), AE(0.0f, 0.5f, 1.0f, 0.3f), E };
-static const sz_set_t S_DIRTY[] = {
-    { P_O1_SHAPE, 0.86f }, { P_O1_PW, 0.5f }, { P_O2_SHAPE, 0.5f }, { P_O2_DETUNE, CT(15) }, { P_LV_O1, 0.75f },
-    { P_LV_O2, 0.7f }, { P_LV_NOISE, 0.12f }, { P_DRIVE, 0.9f }, { P_CUTOFF, 0.32f }, { P_RES, 0.55f }, { P_F_ENV, 0.78f },
-    FE(0.0f, 0.5f, 0.18f, 0.3f), AE(0.0f, 0.5f, 1.0f, 0.3f), E };
+    { P_O1_SHAPE, SH_PULSE }, { P_O1_PW, 70 }, { P_MX_O1, 40 }, { P_MX_O2, 30 }, { P_O2_TUNE, 8 }, { P_CUTOFF, 20 },
+    { P_RES, 60 }, { P_F_ENV, 50 }, { P_F_KEY, 32 }, E1(0, 46, 0, 40), E2(0, 52, 0, 40), E };
+static const sz_set_t S_BERLIN[] = {   /* a sequencer bass for the arp: dark, the envelope does the work */
+    { P_MX_O1, 40 }, { P_O3_SEMI, -12 }, { P_O3_TUNE, 4 }, { P_MX_O3, 36 }, { P_CUTOFF, 18 }, { P_RES, 80 }, { P_F_ENV, 42 },
+    { P_E1_TRIG, TR_RETRIG1 }, { P_E2_TRIG, TR_RETRIG2 }, E1(0, 50, 8, 44), E2(0, 54, 60, 40), ARP(AA_ON, 1, 12, AM_AS_UP), E };
+static const sz_set_t S_FATSAWS[] = {
+    { P_MX_O1, 50 }, { P_MX_O2, 50 }, { P_MX_O3, 50 }, { P_O2_TUNE, -10 }, { P_O3_TUNE, 12 }, { P_O3_SEMI, -12 },
+    { P_CUTOFF, 44 }, { P_RES, 20 }, { P_F_ENV, 30 }, E1(0, 62, 40, 42), E2(0, 60, 127, 30), E };
 static const sz_set_t S_WOBBLE[] = {
-    { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 1.0f }, { P_O2_OCT, OCT_16 }, { P_LV_O1, 0.66f }, { P_LV_O2, 0.6f },
-    { P_CUTOFF, 0.28f }, { P_RES, 0.45f }, { P_DRIVE, 0.5f }, { P_L1_SYNC, 1 }, { P_L1_RATE, 0.42f }, { P_F_LFO, 0.93f },
-    { P_L1_KEY, 1 }, AE(0.0f, 0.5f, 1.0f, 0.3f), E };
+    { P_MX_O1, 50 }, { P_O2_SHAPE, SH_PULSE }, { P_O2_SEMI, -12 }, { P_MX_O2, 46 }, { P_CUTOFF, 28 }, { P_RES, 70 },
+    { P_L1_SHAPE, L1_TRI_CLK }, { P_L1_SPEED, 80 }, { P_F_MOD, 40 }, { P_F_MODSRC, MS_LFO1 }, E2(0, 60, 127, 30), E };
 
 /* ------------------------------------------------------------------- LEAD --- */
-static const sz_set_t S_TRANCELEAD[] = {   /* three saws, a fifth on top, vibrato on the wheel */
-    { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.5f }, { P_O2_DETUNE, CT(12) }, { P_O3_SHAPE, 0.5f }, { P_O3_OCT, OCT_8 },
-    { P_O3_SEMI, ST(7) }, { P_LV_O1, 0.6f }, { P_LV_O2, 0.6f }, { P_LV_O3, 0.38f }, { P_CUTOFF, 0.58f }, { P_RES, 0.18f },
-    { P_F_ENV, 0.66f }, { P_DRIVE, 0.22f }, { P_GL_MODE, GL_LEGATO }, { P_GL_TIME, 0.26f }, { P_MW_DEPTH, 0.5f },
-    FE(0.02f, 0.55f, 0.55f, 0.4f), AE(0.0f, 0.5f, 1.0f, 0.42f), { P_RV_ON, 1 }, { P_RV_MIX, 0.22f }, E };
+static const sz_set_t S_LEAD[] = {   /* two saws and a fifth on top; LFO 2 brings the vibrato in late */
+    { P_MX_O1, 36 }, { P_MX_O2, 34 }, { P_O2_TUNE, 10 }, { P_O3_SEMI, 7 }, { P_MX_O3, 22 }, { P_CUTOFF, 64 },
+    { P_RES, 30 }, { P_F_ENV, 26 }, { P_PORTA, 36 }, { P_PORTA_MODE, PM_FINGERED }, { P_L2_SPEED, 66 }, { P_L2_DELAY, 70 },
+    MU(1, MS_LFO2, 8, MD_PITCH), { P_PM_AMT, 10 }, E1(4, 70, 60, 50), E2(0, 60, 127, 50), E };
 static const sz_set_t S_SYNCLEAD[] = {
-    { P_O2_SYNC, 1 }, { P_O2_OCT, OCT_4 }, { P_LV_O1, 0.2f }, { P_LV_O2, 0.72f }, { P_CUTOFF, 0.64f }, { P_RES, 0.14f },
-    { P_DRIVE, 0.42f }, MOD(1, MS_FENV, MD_O2, 0.8f), MOD(2, MS_MW, MD_O2, 0.75f), { P_GL_MODE, GL_ON }, { P_GL_TIME, 0.2f },
-    FE(0.0f, 0.56f, 0.25f, 0.4f), AE(0.0f, 0.5f, 1.0f, 0.36f), E };
-static const sz_set_t S_PWMLEAD[] = {   /* a narrow square breathing under LFO 1 */
-    { P_O1_SHAPE, 1.0f }, { P_O2_SHAPE, 1.0f }, { P_O2_OCT, OCT_4 }, { P_O2_DETUNE, CT(5) }, { P_LV_O1, 0.6f },
-    { P_LV_O2, 0.4f }, { P_L1_PW, 0.7f }, { P_L1_RATE, 0.42f }, { P_CUTOFF, 0.6f }, { P_RES, 0.12f }, { P_F_ENV, 0.6f },
-    { P_L1_PITCH, 0.0f }, { P_MW_DEPTH, 0.5f }, FE(0.05f, 0.5f, 0.6f, 0.36f), AE(0.01f, 0.5f, 1.0f, 0.36f), E };
-static const sz_set_t S_SCREAM[] = {   /* the resonance and the drive both high: it screams when pushed */
-    { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.8f }, { P_O2_DETUNE, CT(-8) }, { P_LV_O1, 0.72f }, { P_LV_O2, 0.6f },
-    { P_DRIVE, 0.82f }, { P_CUTOFF, 0.5f }, { P_RES, 0.74f }, { P_F_ENV, 0.62f }, { P_GL_MODE, GL_LEGATO },
-    { P_GL_TIME, 0.22f }, MOD(1, MS_AT, MD_CUTOFF, 0.8f), { P_L1_DELAY, 0.45f }, { P_L1_PITCH, 0.28f }, { P_L1_RATE, 0.5f },
-    FE(0.1f, 0.6f, 0.5f, 0.4f), AE(0.0f, 0.5f, 1.0f, 0.4f), E };
-static const sz_set_t S_SOFTLEAD[] = {   /* a triangle and a whisper of noise: a flute-like lead */
-    { P_O1_SHAPE, 0.0f }, { P_O2_SHAPE, 0.15f }, { P_O2_OCT, OCT_4 }, { P_LV_O1, 0.66f }, { P_LV_O2, 0.24f },
-    { P_LV_NOISE, 0.18f }, { P_CUTOFF, 0.55f }, { P_F_ENV, 0.6f }, { P_L1_DELAY, 0.5f }, { P_L1_PITCH, 0.22f },
-    { P_L1_RATE, 0.52f }, { P_GL_MODE, GL_LEGATO }, { P_GL_TIME, 0.18f },
-    FE(0.25f, 0.5f, 0.6f, 0.4f), AE(0.25f, 0.5f, 1.0f, 0.44f), { P_RV_ON, 1 }, { P_RV_MIX, 0.24f }, E };
-static const sz_set_t S_HOOVER[] = {   /* detuned pulses, the pitch dipping on each attack */
-    { P_O1_SHAPE, 0.9f }, { P_O1_PW, 0.4f }, { P_O2_SHAPE, 0.9f }, { P_O2_PW, 0.55f }, { P_O2_DETUNE, CT(25) },
-    { P_O3_SHAPE, 0.5f }, { P_O3_OCT, OCT_16 }, { P_O3_DETUNE, CT(-20) }, { P_LV_O1, 0.62f }, { P_LV_O2, 0.62f },
-    { P_LV_O3, 0.5f }, { P_L1_PW, 0.6f }, { P_L1_RATE, 0.5f }, MOD(1, MS_FENV, MD_PITCH, 0.32f), { P_CUTOFF, 0.62f },
-    { P_DRIVE, 0.3f }, { P_GL_MODE, GL_ON }, { P_GL_TIME, 0.36f }, FE(0.0f, 0.48f, 0.0f, 0.4f), AE(0.0f, 0.5f, 1.0f, 0.4f), E };
+    { P_O2_SYNC, 1 }, { P_O2_SEMI, 19 }, { P_MX_O2, 46 }, { P_MX_O1, 0 }, { P_MX_O3, 20 }, { P_CUTOFF, 74 },
+    MU(1, MS_ENV1, 30, MD_O2_PITCH), MU(2, MS_MW, 40, MD_O2_PITCH), { P_PORTA, 30 }, { P_PM_AMT, 12 },
+    E1(0, 66, 30, 50), E2(0, 60, 127, 44), E };
+static const sz_set_t S_PWMLEAD[] = {
+    { P_O1_SHAPE, SH_PULSE }, { P_O2_SHAPE, SH_PULSE }, { P_O2_SEMI, 12 }, { P_O2_TUNE, 5 }, { P_MX_O1, 38 }, { P_MX_O2, 26 },
+    { P_O1_PW, 70 }, { P_O2_PW, 80 }, MU(1, MS_LFO2, 40, MD_PW1), MU(2, MS_LFO2, -36, MD_PW2), { P_L2_SPEED, 46 },
+    { P_CUTOFF, 70 }, { P_F_ENV, 20 }, { P_PM_AMT, 12 }, E1(6, 64, 60, 46), E2(2, 60, 127, 46), E };
+static const sz_set_t S_SCREAMER[] = {
+    { P_MX_O1, 80 }, { P_MX_O2, 70 }, { P_O2_SHAPE, SH_PULSE }, { P_O2_TUNE, -8 }, { P_CUTOFF, 50 }, { P_RES, 110 },
+    { P_F_ENV, 20 }, { P_F_MOD, 30 }, { P_F_MODSRC, MS_AT }, { P_PORTA, 34 }, { P_PORTA_MODE, PM_FINGERED },
+    { P_L2_DELAY, 80 }, MU(1, MS_LFO2, 10, MD_PITCH), E1(10, 70, 60, 50), E2(0, 60, 127, 50), E };
+static const sz_set_t S_FLUTE[] = {
+    { P_O1_SHAPE, SH_TRI }, { P_MX_O1, 40 }, { P_MX_NOISE, 14 }, { P_CUTOFF, 66 }, { P_F_ENV, 16 }, { P_L2_DELAY, 76 },
+    MU(1, MS_LFO2, 9, MD_PITCH), { P_L2_SPEED, 68 }, E1(40, 60, 80, 50), E2(38, 60, 127, 54), E };
+static const sz_set_t S_HOOVER[] = {
+    { P_O1_SHAPE, SH_PULSE }, { P_O1_PW, 50 }, { P_O2_SHAPE, SH_PULSE }, { P_O2_PW, 60 }, { P_O2_TUNE, 24 }, { P_O3_SEMI, -12 },
+    { P_O3_TUNE, -20 }, { P_MX_O1, 36 }, { P_MX_O2, 36 }, { P_MX_O3, 32 }, MU(1, MS_LFO1, 40, MD_PW1), MU(2, MS_LFO1, -40, MD_PW2),
+    { P_L1_SPEED, 62 }, MU(3, MS_ENV1, -30, MD_PITCH), { P_CUTOFF, 80 }, { P_PORTA, 50 }, E1(0, 56, 0, 50), E2(0, 60, 127, 50), E };
+static const sz_set_t S_BRASS[] = {
+    { P_MX_O1, 40 }, { P_MX_O2, 38 }, { P_O2_TUNE, 7 }, { P_CUTOFF, 34 }, { P_F_ENV, 40 }, { P_F_VEL, 30 },
+    E1(34, 62, 60, 52), E2(20, 60, 120, 50), E };
 
 /* ------------------------------------------------------------------- PARA --- */
-static const sz_set_t S_PARASTAB[] = {   /* chords through one filter: the trance stab */
-    { P_VMODE, VM_PARA }, { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.5f }, { P_O2_DETUNE, CT(10) }, { P_LV_O1, 0.62f },
-    { P_LV_O2, 0.62f }, { P_CUTOFF, 0.42f }, { P_RES, 0.22f }, { P_F_ENV, 0.78f }, { P_TRIG, TR_MULTI },
-    FE(0.0f, 0.5f, 0.1f, 0.4f), AE(0.0f, 0.55f, 0.0f, 0.46f), { P_RV_ON, 1 }, { P_RV_MIX, 0.3f }, E };
+static const sz_set_t S_PARASTAB[] = {
+    { P_VOICES, VO_PARA }, { P_MX_O1, 34 }, { P_MX_O2, 34 }, { P_O2_TUNE, 10 }, { P_CUTOFF, 40 }, { P_RES, 36 },
+    { P_F_ENV, 40 }, { P_E1_TRIG, TR_RETRIG1 }, E1(0, 58, 10, 54), E2(0, 62, 0, 56), E };
 static const sz_set_t S_PARASTRINGS[] = {
-    { P_VMODE, VM_PARA }, { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.62f }, { P_O2_DETUNE, CT(-9) }, { P_O2_OCT, OCT_4 },
-    { P_LV_O1, 0.6f }, { P_LV_O2, 0.46f }, { P_FTYPE, FT_LP12 }, { P_CUTOFF, 0.55f }, { P_RES, 0.1f }, { P_F_ENV, 0.58f },
-    MOD(2, MS_LFO2, MD_PW, 0.78f), { P_O2_PW, 0.3f }, { P_L2_RATE, 0.3f }, { P_L1_PITCH, 0.12f }, { P_L1_RATE, 0.55f },
-    FE(0.62f, 0.6f, 0.6f, 0.62f), AE(0.6f, 0.6f, 1.0f, 0.66f), { P_RV_ON, 1 }, { P_RV_TYPE, RV_CATHEDRAL },
-    { P_RV_MIX, 0.34f }, E };
+    { P_VOICES, VO_PARA }, { P_O1_SHAPE, SH_PULSE }, { P_O1_PW, 60 }, { P_MX_O1, 32 }, { P_MX_O2, 28 }, { P_O2_SEMI, 12 },
+    { P_O2_TUNE, -8 }, MU(1, MS_LFO2, 36, MD_PW1), { P_L2_SPEED, 40 }, { P_CUTOFF, 62 }, { P_F_ENV, 14 },
+    E1(80, 70, 80, 80), E2(78, 70, 127, 82), E };
 static const sz_set_t S_PARAORGAN[] = {
-    { P_VMODE, VM_PARA }, { P_O1_SHAPE, 0.0f }, { P_O2_SHAPE, 0.0f }, { P_O2_OCT, OCT_4 }, { P_O3_SHAPE, 0.3f },
-    { P_O3_OCT, OCT_2 }, { P_LV_O1, 0.6f }, { P_LV_O2, 0.5f }, { P_LV_O3, 0.3f }, { P_CUTOFF, 0.66f },
-    { P_F_KEY, 0.3f }, { P_L1_PITCH, 0.1f }, { P_L1_RATE, 0.6f }, AE(0.02f, 0.5f, 1.0f, 0.3f), { P_RV_ON, 1 },
-    { P_RV_MIX, 0.2f }, E };
-static const sz_set_t S_PARAPAD[] = {   /* slow, dark, the space wide */
-    { P_VMODE, VM_PARA }, { P_O1_SHAPE, 0.35f }, { P_O2_SHAPE, 0.45f }, { P_O2_DETUNE, CT(14) }, { P_LV_O1, 0.6f },
-    { P_LV_O2, 0.6f }, { P_LV_NOISE, 0.08f }, { P_CUTOFF, 0.4f }, { P_RES, 0.3f }, { P_F_ENV, 0.68f },
-    MOD(1, MS_LFO2, MD_CUTOFF, 0.66f), { P_L2_RATE, 0.25f }, FE(0.74f, 0.7f, 0.5f, 0.7f), AE(0.7f, 0.6f, 1.0f, 0.72f),
-    { P_RV_ON, 1 }, { P_RV_TYPE, RV_CATHEDRAL }, { P_RV_DECAY, 0.7f }, { P_RV_MIX, 0.42f }, E };
-static const sz_set_t S_PARAKEYS[] = {
-    { P_VMODE, VM_PARA }, { P_O1_SHAPE, 0.78f }, { P_O1_PW, 0.35f }, { P_LV_O1, 0.66f }, { P_O2_SHAPE, 0.2f },
-    { P_O2_OCT, OCT_4 }, { P_LV_O2, 0.3f }, { P_CUTOFF, 0.38f }, { P_F_ENV, 0.74f }, { P_TRIG, TR_MULTI },
-    { P_F_VEL, 0.6f }, FE(0.0f, 0.55f, 0.15f, 0.45f), AE(0.0f, 0.62f, 0.3f, 0.48f), { P_RV_ON, 1 }, { P_RV_MIX, 0.22f }, E };
+    { P_VOICES, VO_PARA }, { P_O1_SHAPE, SH_TRI }, { P_O2_SHAPE, SH_TRI }, { P_O2_SEMI, 12 }, { P_O3_SHAPE, SH_TRI },
+    { P_O3_SEMI, 19 }, { P_MX_O1, 34 }, { P_MX_O2, 26 }, { P_MX_O3, 18 }, { P_CUTOFF, 80 }, E2(2, 60, 127, 36), E };
+static const sz_set_t S_PARAPAD[] = {
+    { P_VOICES, VO_PARA }, { P_MX_O1, 32 }, { P_MX_O2, 32 }, { P_O2_TUNE, 14 }, { P_MX_NOISE, 6 }, { P_CUTOFF, 36 },
+    { P_RES, 40 }, { P_F_ENV, 30 }, { P_F_MOD, 14 }, { P_F_MODSRC, MS_LFO2 }, { P_L2_SPEED, 36 },
+    E1(90, 80, 60, 86), E2(86, 70, 127, 88), E };
 
 /* -------------------------------------------------------------------- ARP --- */
 static const sz_set_t S_ARP16[] = {
-    { P_AR_ON, 1 }, { P_AR_MODE, AM_UP }, { P_AR_OCT, 1 }, { P_AR_DIV, DV_16 }, { P_AR_GATE, 0.45f }, { P_O1_SHAPE, 0.5f },
-    { P_O2_SHAPE, 0.9f }, { P_O2_OCT, OCT_4 }, { P_LV_O1, 0.66f }, { P_LV_O2, 0.36f }, { P_CUTOFF, 0.36f }, { P_RES, 0.4f },
-    { P_F_ENV, 0.76f }, FE(0.0f, 0.42f, 0.05f, 0.3f), AE(0.0f, 0.5f, 0.6f, 0.3f), { P_RV_ON, 1 }, { P_RV_MIX, 0.2f }, E };
-static const sz_set_t S_ARPALT[] = {
-    { P_AR_ON, 1 }, { P_AR_MODE, AM_ALT }, { P_AR_OCT, 2 }, { P_AR_DIV, DV_16 }, { P_AR_GATE, 0.3f }, { P_AR_SWING, 0.58f },
-    { P_O1_SHAPE, 1.0f }, { P_O1_PW, 0.6f }, { P_LV_O1, 0.7f }, { P_CUTOFF, 0.42f }, { P_RES, 0.5f }, { P_F_ENV, 0.72f },
-    MOD(1, MS_LFO2, MD_CUTOFF, 0.7f), { P_L2_RATE, 0.2f }, FE(0.0f, 0.4f, 0.0f, 0.3f), AE(0.0f, 0.46f, 0.0f, 0.3f), E };
+    ARP(AA_ON, 2, 12, AM_UP), { P_MX_O1, 40 }, { P_O2_SHAPE, SH_PULSE }, { P_O2_SEMI, 12 }, { P_MX_O2, 22 }, { P_CUTOFF, 30 },
+    { P_RES, 60 }, { P_F_ENV, 40 }, { P_E1_TRIG, TR_RETRIG1 }, E1(0, 48, 6, 40), E2(0, 54, 80, 40), E };
+static const sz_set_t S_ARPRHYTHM[] = {   /* rhythm r5 with the octaves alternating */
+    ARP(AA_ON, 2, 22, AM_ALT), { P_O1_SHAPE, SH_PULSE }, { P_O1_PW, 40 }, { P_MX_O1, 44 }, { P_CUTOFF, 34 }, { P_RES, 70 },
+    { P_F_ENV, 40 }, { P_F_MOD, 16 }, { P_F_MODSRC, MS_LFO2 }, { P_L2_SPEED, 20 }, { P_E1_TRIG, TR_RETRIG1 },
+    E1(0, 46, 0, 40), E2(0, 50, 0, 40), E };
 static const sz_set_t S_ARPRANDOM[] = {
-    { P_AR_ON, 1 }, { P_AR_MODE, AM_RANDOM }, { P_AR_OCT, 2 }, { P_AR_DIV, DV_16 }, { P_AR_GATE, 0.25f },
-    { P_O1_SHAPE, 0.0f }, { P_O2_SEMI, ST(7) }, { P_LV_O1, 0.6f }, { P_LV_RING, 0.4f }, { P_CUTOFF, 0.5f },
-    { P_RES, 0.35f }, { P_F_ENV, 0.7f }, MOD(1, MS_RANDOM, MD_CUTOFF, 0.72f),
-    FE(0.0f, 0.38f, 0.0f, 0.3f), AE(0.0f, 0.42f, 0.0f, 0.3f), { P_RV_ON, 1 }, { P_RV_MIX, 0.3f }, E };
+    ARP(AA_HOLD, 3, 12, AM_RANDOM), { P_O1_SHAPE, SH_TRI }, { P_O2_SHAPE, SH_XMOD }, { P_O3_SEMI, 7 }, { P_MX_O1, 30 },
+    { P_MX_O2, 24 }, { P_CUTOFF, 50 }, { P_RES, 50 }, { P_F_MOD, 20 }, { P_F_MODSRC, MS_LFO1 }, { P_L1_SHAPE, L1_SH },
+    { P_L1_SPEED, 88 }, { P_E1_TRIG, TR_RETRIG1 }, E1(0, 44, 0, 40), E2(0, 46, 0, 40), E };
+static const sz_set_t S_SHUFFLE[] = {
+    ARP(AA_ON, 1, 32, AM_AS_UP), { P_MX_O1, 42 }, { P_MX_O3, 30 }, { P_O3_SEMI, -12 }, { P_CUTOFF, 28 }, { P_RES, 76 },
+    { P_F_ENV, 36 }, { P_F_VEL, 20 }, { P_E1_TRIG, TR_RETRIG1 }, E1(0, 48, 0, 40), E2(0, 52, 40, 40), E };
 
 /* --------------------------------------------------------------------- FX --- */
 static const sz_set_t S_LASER[] = {
-    { P_O1_SHAPE, 0.5f }, { P_O2_SYNC, 1 }, { P_LV_O1, 0.2f }, { P_LV_O2, 0.7f }, { P_O2_OCT, OCT_2 },
-    MOD(1, MS_FENV, MD_PITCH, 0.92f), MOD(2, MS_FENV, MD_O2, 0.85f), { P_CUTOFF, 0.7f }, { P_RES, 0.3f },
-    FE(0.0f, 0.5f, 0.0f, 0.45f), AE(0.0f, 0.56f, 0.0f, 0.45f), { P_RV_ON, 1 }, { P_RV_MIX, 0.3f }, E };
-static const sz_set_t S_SAMPLEHOLD[] = {   /* the classic: S+H into a resonant filter */
-    { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.5f }, { P_O2_DETUNE, CT(8) }, { P_LV_O1, 0.64f }, { P_LV_O2, 0.6f },
-    { P_CUTOFF, 0.48f }, { P_RES, 0.72f }, { P_L1_SHAPE, LS_SH }, { P_L1_RATE, 0.58f }, { P_F_LFO, 0.88f },
-    AE(0.0f, 0.5f, 1.0f, 0.45f), { P_RV_ON, 1 }, { P_RV_MIX, 0.3f }, E };
-static const sz_set_t S_NOISESWEEP[] = {
-    { P_LV_O1, 0.0f }, { P_LV_NOISE, 0.8f }, { P_FTYPE, FT_BP }, { P_CUTOFF, 0.3f }, { P_RES, 0.7f }, { P_F_ENV, 0.9f },
-    FE(0.78f, 0.75f, 0.0f, 0.7f), AE(0.5f, 0.6f, 1.0f, 0.7f), { P_RV_ON, 1 }, { P_RV_TYPE, RV_CATHEDRAL }, { P_RV_MIX, 0.4f }, E };
-static const sz_set_t S_RINGBELL[] = {
-    { P_O1_SHAPE, 0.0f }, { P_O2_SHAPE, 0.0f }, { P_O2_SEMI, ST(10) }, { P_O2_DETUNE, CT(13) }, { P_O2_OCT, OCT_4 },
-    { P_LV_O1, 0.3f }, { P_LV_RING, 0.72f }, { P_CUTOFF, 0.75f }, { P_F_KEY, 0.8f },
-    AE(0.0f, 0.68f, 0.0f, 0.62f), { P_RV_ON, 1 }, { P_RV_MIX, 0.32f }, E };
-static const sz_set_t S_DRONE[] = {   /* low saws and a slow S+G wander: hold a key */
-    { P_O1_OCT, OCT_32 }, { P_O2_OCT, OCT_16 }, { P_O3_OCT, OCT_16 }, { P_O1_SHAPE, 0.5f }, { P_O2_SHAPE, 0.6f },
-    { P_O3_SHAPE, 0.5f }, { P_O3_SEMI, ST(7) }, { P_O2_DETUNE, CT(6) }, { P_LV_O1, 0.6f }, { P_LV_O2, 0.6f },
-    { P_LV_O3, 0.5f }, { P_CUTOFF, 0.36f }, { P_RES, 0.5f }, { P_DRIVE, 0.4f }, { P_L1_SHAPE, LS_SG }, { P_L1_RATE, 0.22f },
-    { P_F_LFO, 0.78f }, MOD(1, MS_LFO2, MD_SHAPE, 0.68f), { P_L2_RATE, 0.12f }, AE(0.6f, 0.5f, 1.0f, 0.75f),
-    { P_RV_ON, 1 }, { P_RV_TYPE, RV_CATHEDRAL }, { P_RV_MIX, 0.36f }, E };
+    { P_O2_SYNC, 1 }, { P_O2_SEMI, 24 }, { P_MX_O1, 0 }, { P_MX_O2, 44 }, MU(1, MS_ENV1, 63, MD_PITCH), MU(2, MS_ENV1, 50, MD_O2_PITCH),
+    { P_CUTOFF, 90 }, { P_RES, 40 }, E1(0, 60, 0, 60), E2(0, 64, 0, 60), E };
+static const sz_set_t S_SAMPLEHOLD[] = {
+    { P_MX_O1, 36 }, { P_MX_O2, 34 }, { P_O2_TUNE, 8 }, { P_CUTOFF, 50 }, { P_RES, 104 }, { P_L1_SHAPE, L1_SH },
+    { P_L1_SPEED, 92 }, { P_F_MOD, 40 }, { P_F_MODSRC, MS_LFO1 }, E2(0, 60, 127, 50), E };
+static const sz_set_t S_NOISE[] = {
+    { P_MX_O1, 0 }, { P_MX_NOISE, 60 }, { P_CUTOFF, 20 }, { P_RES, 110 }, { P_F_ENV, 50 }, { P_F_KEY, 32 },
+    E1(90, 90, 0, 90), E2(70, 70, 127, 90), E };
+static const sz_set_t S_DRONE[] = {
+    { P_O1_SEMI, -24 }, { P_O2_SEMI, -12 }, { P_O2_TUNE, 6 }, { P_O3_SEMI, -5 }, { P_MX_O1, 50 }, { P_MX_O2, 50 },
+    { P_MX_O3, 44 }, { P_CUTOFF, 36 }, { P_RES, 80 }, { P_F_MOD, 30 }, { P_F_MODSRC, MS_LFO2 }, { P_L2_SPEED, 18 },
+    MU(1, MS_LFO1, 20, MD_PW1), { P_L1_SPEED, 20 }, E2(70, 60, 127, 90), E };
 
 /* ------------------------------------------------------------------- PERC --- */
 static const sz_set_t S_KICK[] = {
-    { P_O1_SHAPE, 0.0f }, { P_O1_OCT, OCT_16 }, { P_LV_O1, 0.9f }, { P_CUTOFF, 0.5f }, { P_DRIVE, 0.35f },
-    MOD(1, MS_AENV, MD_PITCH, 0.82f), AE(0.0f, 0.45f, 0.0f, 0.38f), { P_A_VEL, 0.5f }, E };
+    { P_O1_SHAPE, SH_TRI }, { P_O1_SEMI, -12 }, { P_MX_O1, 60 }, { P_CUTOFF, 70 }, MU(1, MS_ENV2, 63, MD_PITCH),
+    { P_E1_D, 30 }, E2(0, 46, 0, 40), { P_A_VEL, 32 }, E };
 static const sz_set_t S_SNARE[] = {
-    { P_O1_SHAPE, 0.0f }, { P_O1_OCT, OCT_8 }, { P_LV_O1, 0.45f }, { P_LV_NOISE, 0.75f }, { P_FTYPE, FT_HP },
-    { P_CUTOFF, 0.52f }, { P_RES, 0.2f }, MOD(1, MS_AENV, MD_O1, 0.7f), AE(0.0f, 0.42f, 0.0f, 0.36f), E };
+    { P_O1_SHAPE, SH_TRI }, { P_MX_O1, 30 }, { P_MX_NOISE, 56 }, { P_CUTOFF, 100 }, { P_RES, 20 },
+    MU(1, MS_ENV2, 40, MD_O1_PITCH), E2(0, 44, 0, 40), E };
 
 #define P_(n, c, s) { n, c, s }
 const sz_preset_t SZ_PRESETS[] = {
     P_("INIT", "INIT", S_INIT),
-    P_("SCHULTZ BASS", "BASS", S_SCHULTZBASS), P_("TECHNO DRIVE", "BASS", S_TECHNO), P_("ACID SLIDE", "BASS", S_ACID),
-    P_("SUB SQUARE", "BASS", S_SUBSQUARE), P_("WIDE REESE", "BASS", S_REESE), P_("SYNC BASS", "BASS", S_SYNCBASS),
-    P_("RING BASS", "BASS", S_RINGBASS), P_("PLUCK", "BASS", S_PLUCK), P_("BERLIN", "BASS", S_BERLIN),
-    P_("FAT SAWS", "BASS", S_FATSAW), P_("DIRTY", "BASS", S_DIRTY), P_("WOBBLE 1/4", "BASS", S_WOBBLE),
-    P_("TRANCE LEAD", "LEAD", S_TRANCELEAD), P_("SYNC LEAD", "LEAD", S_SYNCLEAD), P_("PWM LEAD", "LEAD", S_PWMLEAD),
-    P_("SCREAMER", "LEAD", S_SCREAM), P_("SOFT LEAD", "LEAD", S_SOFTLEAD), P_("HOOVER", "LEAD", S_HOOVER),
+    P_("SCHULTZ BASS", "BASS", S_PULSEBASS), P_("DRIVE BASS", "BASS", S_DRIVEBASS), P_("ACID SLIDE", "BASS", S_ACID),
+    P_("SUB TRI", "BASS", S_SUB), P_("SYNC BASS", "BASS", S_SYNCBASS), P_("XMOD BASS", "BASS", S_XMODBASS),
+    P_("PLUCK", "BASS", S_PLUCK), P_("BERLIN", "BASS", S_BERLIN), P_("FAT SAWS", "BASS", S_FATSAWS),
+    P_("WOBBLE", "BASS", S_WOBBLE),
+    P_("SOLO LEAD", "LEAD", S_LEAD), P_("SYNC LEAD", "LEAD", S_SYNCLEAD), P_("PWM LEAD", "LEAD", S_PWMLEAD),
+    P_("SCREAMER", "LEAD", S_SCREAMER), P_("FLUTE", "LEAD", S_FLUTE), P_("HOOVER", "LEAD", S_HOOVER),
+    P_("BRASS", "LEAD", S_BRASS),
     P_("PARA STAB", "PARA", S_PARASTAB), P_("PARA STRINGS", "PARA", S_PARASTRINGS), P_("PARA ORGAN", "PARA", S_PARAORGAN),
-    P_("PARA PAD", "PARA", S_PARAPAD), P_("PARA KEYS", "PARA", S_PARAKEYS),
-    P_("ARP 16TH", "ARP", S_ARP16), P_("ARP ALT", "ARP", S_ARPALT), P_("ARP RANDOM", "ARP", S_ARPRANDOM),
-    P_("LASER", "FX", S_LASER), P_("SAMPLE + HOLD", "FX", S_SAMPLEHOLD), P_("NOISE SWEEP", "FX", S_NOISESWEEP),
-    P_("RING BELL", "FX", S_RINGBELL), P_("DRONE", "FX", S_DRONE),
+    P_("PARA PAD", "PARA", S_PARAPAD),
+    P_("ARP 16TH", "ARP", S_ARP16), P_("ARP RHYTHM", "ARP", S_ARPRHYTHM), P_("ARP RANDOM", "ARP", S_ARPRANDOM),
+    P_("ARP SHUFFLE", "ARP", S_SHUFFLE),
+    P_("LASER", "FX", S_LASER), P_("SAMPLE + HOLD", "FX", S_SAMPLEHOLD), P_("NOISE SWEEP", "FX", S_NOISE),
+    P_("DRONE", "FX", S_DRONE),
     P_("KICK", "PERC", S_KICK), P_("SNARE", "PERC", S_SNARE),
 };
 const int SZ_NPRESETS = (int)(sizeof SZ_PRESETS / sizeof SZ_PRESETS[0]);

@@ -1,5 +1,5 @@
 /* SCHULTZ: the engine's tests, a CPU check and the demo sounds (WAV files).
- *   cc -O2 demo.c ../dsp/schultz.c ../dsp/params.c ../dsp/params_data.c ../dsp/presets.c ../dsp/fx.c -lm && ./demo */
+ *   cc -O2 demo.c ../dsp/schultz.c ../dsp/params.c ../dsp/params_data.c ../dsp/presets.c -lm && ./demo */
 #include "../dsp/schultz.h"
 #include "../dsp/presets.h"
 #include <math.h>
@@ -97,16 +97,16 @@ int main(void)
         static const ev_t bass[] = { { 0.0f, 0.2f, 36, 1 }, { 0.25f, 0.2f, 36, 0.7f }, { 0.5f, 0.2f, 48, 1 }, { 0.75f, 0.2f, 36, 0.6f },
                                      { 1.0f, 0.2f, 39, 1 }, { 1.25f, 0.2f, 36, 0.6f }, { 1.5f, 0.4f, 43, 1 }, { 2.0f, 0.2f, 34, 1 },
                                      { 2.25f, 0.2f, 34, 0.7f }, { 2.5f, 0.2f, 46, 1 }, { 2.75f, 0.2f, 34, 0.6f }, { 3.0f, 0.8f, 41, 1 } };
-        static const char *bs[] = { "SCHULTZ BASS", "TECHNO DRIVE", "ACID SLIDE", "WIDE REESE", "SYNC BASS", "RING BASS", "BERLIN", "FAT SAWS", "DIRTY" };
-        for (int i = 0; i < 9; i++) {
+        static const char *bs[] = { "SCHULTZ BASS", "DRIVE BASS", "ACID SLIDE", "SYNC BASS", "XMOD BASS", "FAT SAWS", "PLUCK" };
+        for (int i = 0; i < 7; i++) {
             char path[64]; snprintf(path, sizeof path, "out/%02d-%s.wav", i, bs[i]);
             for (char *c = path; *c; c++) if (*c == ' ') *c = '_';
             load(k, find(bs[i])); play(k, bass, 12, 4.5f, path, &bad, 0);
         }
         static const ev_t lead[] = { { 0.0f, 0.6f, 60, 0.9f }, { 0.5f, 0.6f, 63, 0.9f }, { 1.0f, 0.4f, 67, 1 }, { 1.4f, 1.2f, 70, 1 },
                                      { 2.6f, 0.4f, 67, 0.8f }, { 3.0f, 1.4f, 72, 1 } };
-        load(k, find("TRANCE LEAD")); sz_modwheel(k, 0.4f); play(k, lead, 6, 5.0f, "out/trancelead.wav", &bad, 0); sz_modwheel(k, 0);
-        load(k, find("SYNC LEAD")); play(k, lead, 6, 5.0f, "out/synclead.wav", &bad, 0);
+        load(k, find("SOLO LEAD")); play(k, lead, 6, 5.0f, "out/sololead.wav", &bad, 0);
+        load(k, find("SYNC LEAD")); sz_cc(k, 1, 0.4f); play(k, lead, 6, 5.0f, "out/synclead.wav", &bad, 0); sz_cc(k, 1, 0);
         load(k, find("SCREAMER")); play(k, lead, 6, 5.0f, "out/screamer.wav", &bad, 0);
         static const ev_t chords[] = { { 0.0f, 0.3f, 57, 0.9f }, { 0.0f, 0.3f, 60, 0.9f }, { 0.0f, 0.3f, 64, 0.9f },
                                        { 0.75f, 0.3f, 57, 0.9f }, { 0.75f, 0.3f, 60, 0.9f }, { 0.75f, 0.3f, 64, 0.9f },
@@ -115,92 +115,90 @@ int main(void)
         load(k, find("PARA STAB")); play(k, chords, 12, 5.0f, "out/parastab.wav", &bad, 0);
         static const ev_t pad[] = { { 0.0f, 4.0f, 48, 0.8f }, { 0.0f, 4.0f, 55, 0.8f }, { 0.0f, 4.0f, 63, 0.8f } };
         load(k, find("PARA STRINGS")); play(k, pad, 3, 7.0f, "out/parastrings.wav", &bad, 0);
-        load(k, find("PARA PAD")); play(k, pad, 3, 8.0f, "out/parapad.wav", &bad, 0);
         static const ev_t arp[] = { { 0.0f, 4.0f, 48, 0.9f }, { 0.0f, 4.0f, 51, 0.9f }, { 0.0f, 4.0f, 55, 0.9f } };
         load(k, find("ARP 16TH")); play(k, arp, 3, 5.0f, "out/arp16.wav", &bad, 0);
-        load(k, find("ARP ALT")); play(k, arp, 3, 5.0f, "out/arpalt.wav", &bad, 0);
+        load(k, find("ARP RHYTHM")); play(k, arp, 3, 5.0f, "out/arprhythm.wav", &bad, 0);
+        load(k, find("ARP SHUFFLE")); play(k, arp, 3, 5.0f, "out/arpshuffle.wav", &bad, 0);
         load(k, find("SAMPLE + HOLD")); play(k, pad, 1, 5.0f, "out/samplehold.wav", &bad, 0);
-        load(k, find("WOBBLE 1/4")); play(k, pad, 1, 4.0f, "out/wobble.wav", &bad, 0);
+        load(k, find("WOBBLE")); play(k, pad, 1, 4.0f, "out/wobble.wav", &bad, 0);
         CHECK(bad == 0, "the demo sounds are finite");
     }
     /* PARA: three keys are three pitches; MONO: one */
     {
         static const ev_t ch[] = { { 0.0f, 1.0f, 48, 1 }, { 0.0f, 1.0f, 52, 1 }, { 0.0f, 1.0f, 55, 1 } };
         int notes[8], b = 0;
-        load(k, find("PARA STAB")); sz_param(k, P_AE_S, 1.0f);
+        load(k, find("PARA STAB")); sz_param(k, P_E2_S, 127);
         play(k, ch, 3, 0.5f, 0, &b, 0);
         CHECK(sz_sounding(k, notes, 8) == 3, "PARA: three keys, three notes");
         load(k, 0);
         play(k, ch, 3, 0.5f, 0, &b, 0);
         CHECK(sz_sounding(k, notes, 8) == 1, "MONO: three keys, one note");
     }
-    /* the filter types pass sound; LP 24 darker than LP 12; the filter self-oscillates */
+    /* the filter closes; it self-oscillates; the mixer overdrives */
     {
-        float r12, r24, rhp, rbp;
-        static const ev_t note[] = { { 0.0f, 1.0f, 60, 1 } };
-        load(k, 0); sz_param(k, P_CUTOFF, 0.25f); sz_param(k, P_FTYPE, FT_LP12); play(k, note, 1, 1.0f, 0, &bad, &r12);
-        load(k, 0); sz_param(k, P_CUTOFF, 0.25f); sz_param(k, P_FTYPE, FT_LP24); play(k, note, 1, 1.0f, 0, &bad, &r24);
-        load(k, 0); sz_param(k, P_CUTOFF, 0.5f); sz_param(k, P_FTYPE, FT_HP); play(k, note, 1, 1.0f, 0, &bad, &rhp);
-        load(k, 0); sz_param(k, P_CUTOFF, 0.5f); sz_param(k, P_FTYPE, FT_BP); play(k, note, 1, 1.0f, 0, &bad, &rbp);
-        char m[96]; snprintf(m, sizeof m, "LP 12 lets more through than LP 24 (%.3f / %.3f)", r12, r24);
-        CHECK(r12 > r24 * 1.2f, m);
-        snprintf(m, sizeof m, "HP and BP pass sound (%.3f / %.3f)", rhp, rbp);
-        CHECK(rhp > 0.01f && rbp > 0.01f, m);
-        float ro;
-        load(k, 0); sz_param(k, P_LV_O1, 0); sz_param(k, P_RES, 1.0f); sz_param(k, P_CUTOFF, 0.5f);
+        float ropen, rclosed, ro, rclean, rdriven;
+        static const ev_t note[] = { { 0.0f, 1.0f, 48, 1 } };
+        load(k, 0); play(k, note, 1, 1.0f, 0, &bad, &ropen);
+        load(k, 0); sz_param(k, P_CUTOFF, 20); play(k, note, 1, 1.0f, 0, &bad, &rclosed);
+        char m[128]; snprintf(m, sizeof m, "CUTOFF 20 darker than 127 (%.3f < %.3f)", rclosed, ropen);
+        CHECK(rclosed < ropen * 0.6f, m);
+        load(k, 0); sz_param(k, P_MX_O1, 0); sz_param(k, P_RES, 127); sz_param(k, P_CUTOFF, 60);
         play(k, note, 1, 1.0f, "out/selfosc.wav", &bad, &ro);
-        snprintf(m, sizeof m, "the filter self-oscillates (RESONANCE 10, no oscillators: %.3f)", ro);
+        snprintf(m, sizeof m, "the filter self-oscillates (RESONANCE 127, no oscillators: %.3f)", ro);
         CHECK(ro > 0.02f, m);
+        load(k, 0); sz_param(k, P_MX_O1, 20); play(k, note, 1, 1.0f, 0, &bad, &rclean);
+        load(k, 0); sz_param(k, P_MX_O1, 120); play(k, note, 1, 1.0f, 0, &bad, &rdriven);
+        snprintf(m, sizeof m, "the mixer saturates: level 120 is not 6x level 20 (%.3f / %.3f)", rdriven, rclean);
+        CHECK(rdriven < rclean * 4.0f && rdriven > rclean, m);
     }
     /* CC 74 moves the cutoff around the knob (64: as the knob is), the knob stays */
     {
         float rlo, rmid, rhi;
         static const ev_t note[] = { { 0.0f, 1.0f, 48, 1 } };
-        load(k, 0); sz_param(k, P_CUTOFF, 0.4f);
+        load(k, 0); sz_param(k, P_CUTOFF, 50);
         sz_brightness(k, 0.0f); play(k, note, 1, 1.0f, 0, &bad, &rlo);
         sz_brightness(k, 64.0f / 127.0f); play(k, note, 1, 1.0f, 0, &bad, &rmid);
         sz_brightness(k, 1.0f); play(k, note, 1, 1.0f, 0, &bad, &rhi);
         sz_brightness(k, 0.5f);
         char m[96]; snprintf(m, sizeof m, "CC 74: darker below 64, brighter above (%.3f < %.3f < %.3f)", rlo, rmid, rhi);
-        CHECK(rlo < rmid && rmid < rhi && sz_get(k, P_CUTOFF) == 0.4f, m);
+        CHECK(rlo < rmid && rmid < rhi && sz_get(k, P_CUTOFF) == 50.0f, m);
     }
-    /* the arp plays notes; glide gets there */
+    /* the arp plays notes, with every clock and rhythm */
     {
         static const ev_t ch[] = { { 0.0f, 2.0f, 48, 1 }, { 0.0f, 2.0f, 55, 1 } };
-        load(k, find("ARP 16TH"));
-        int b = 0; float r;
-        float pk = play(k, ch, 2, 2.0f, 0, &b, &r);
-        CHECK(pk > 0.05f && b == 0, "the arpeggiator plays");
+        int ok = 1;
+        for (int c = 0; c < SZ_NCLOCK; c++) {
+            load(k, find("ARP 16TH")); sz_param(k, P_AR_CLOCK, (float)c);
+            int b = 0;
+            float pk = play(k, ch, 2, 2.0f, 0, &b, 0);
+            if (!(pk > 0.02f && b == 0)) { ok = 0; printf("  clock %d: peak %.3f\n", c, pk); }
+        }
+        CHECK(ok, "the arpeggiator plays at every clock value and rhythm");
     }
-    /* the space: decays to silence; nothing runs away at random settings of everything */
+    /* nothing runs away at random settings of everything */
     {
-        static const ev_t hit[] = { { 0.0f, 0.3f, 48, 1 } };
-        float r1, r2;
         int b = 0;
-        load(k, 0); sz_param(k, P_RV_ON, 1); sz_param(k, P_RV_DECAY, 0.3f); sz_param(k, P_RV_MIX, 0.6f);
-        play(k, hit, 1, 1.0f, 0, &b, &r1);
-        play(k, hit, 0, 8.0f, 0, &b, &r2);
-        CHECK(b == 0 && r1 > 0.01f && r2 < 0.002f, "SPACE: a tail, then silence");
         float worst = 0;
-        for (int t = 0; t < 60; t++) {
+        for (int t = 0; t < 80; t++) {
             load(k, 0);
             uint32_t s = 0x9E3779B9u * (uint32_t)(t + 1);
             for (int p = 0; p < SZ_NPARAM; p++) {
                 if (p == P_QUALITY || p == P_VOLUME) continue;
-                s ^= s << 13; s ^= s >> 17; s ^= s << 5; sz_param(k, p, (float)(s % 1000) / 999.0f * sz_param_max(p));
+                s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+                float lo = sz_param_min(p), hi = sz_param_max(p);
+                sz_param(k, p, lo + (float)(s % 1000) / 999.0f * (hi - lo));
             }
-            if (SZ_PARAMS[P_VMODE].kind == PK_CHOICE && t % 2) sz_param(k, P_VMODE, VM_PARA);
             float pk = play(k, phrase, 5, 3.0f, 0, &b, 0);
             worst = fmaxf(worst, pk);
         }
-        char m[64]; snprintf(m, sizeof m, "60 random patches: finite, peak %.2f", worst);
+        char m[64]; snprintf(m, sizeof m, "80 random patches: finite, peak %.2f", worst);
         CHECK(b == 0 && worst < 6.0f, m);
     }
     /* CPU: 20 s of four PARA keys, three oscillators each, at each quality */
     {
         static const char *q[] = { "ECO 1X", "HIGH 2X", "ULTRA 4X", "MAX 8X" };
         for (int qi = 0; qi < 4; qi++) {
-            load(k, find("FAT SAWS")); sz_param(k, P_VMODE, VM_PARA);
+            load(k, find("FAT SAWS")); sz_param(k, P_VOICES, VO_PARA);
             sz_param(k, P_QUALITY, (float)qi);
             sz_set_rate(k, 44100);
             sz_note_on(k, 40, 1); sz_note_on(k, 44, 1); sz_note_on(k, 47, 1); sz_note_on(k, 52, 1);

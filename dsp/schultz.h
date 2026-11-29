@@ -1,23 +1,27 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
-/* SCHULTZ: a mono / paraphonic analogue-modelling synthesizer in the spirit of a small German desktop mono synth
- * from the nineties and its 2013 successor: three oscillators, a mixer that can be driven hard, one filter, two
- * envelopes, two LFOs, a small mod matrix, glide and an arpeggiator.
+/* SCHULTZ: a mono analogue-modelling synthesizer after a German 2U rack mono synth of 1996, its parameters as that
+ * instrument has them (in its units: 0..127, -64..+63, semitones), arranged in the same 6 x 6 matrix:
  *
- *   sources   OSC 1, 2, 3: OCTAVE 32'..2', SEMI (+-12), SHAPE (triangle - saw - square, the square then narrows with PW),
- *             PW; OSC 2 and 3 DETUNE (+-50 ct); OSC 2 SYNC (to OSC 1); RING (OSC 1 x OSC 2); white NOISE
- *   mixer     five levels; DRIVE overdrives the filter's input (the grit the hardware is known for)
- *   filter    one transistor-style ladder: LP 24, LP 12, BP, HP (self-oscillating), ENV (bipolar), KEY, VELO, LFO 1
- *   EGs       FILTER ENV and AMP ENV (ADSR), single or multi trigger, AMP VELO
- *   mod       LFO 1 (TRI, SQR, SAW, RAMP, S+H, S+G; SYNC to the host, DELAY, KEY SYNC) to PITCH, PW and CUTOFF;
- *             LFO 2; the mod wheel adds LFO 1 to the pitch; three matrix slots (any source, any destination)
- *   voices    MONO (last / low / high note) or PARA: up to 8 keys, each its own three oscillators, through the one
- *             filter and the one VCA (the envelopes shared, as a paraphonic synth's are)
- *   glide     OFF, ON, LEGATO;   arp  UP, DOWN, ALT, RANDOM, ORDER, 1..4 octaves, LATCH, SYNC, SWING
+ *   OSC1  Semitone / Tune   Shape / PW         OSC2  Semitone / Tune   Shape / PW      OSC3  Semitone / Tune   Shape
+ *         LFO1 Speed / Shape  LFO2 Speed / Delay  Sync / Keytrack   MIX  Osc 1   Osc 2   Osc 3 / Noise
+ *   ENV1/2  Attack   Decay   Sustain   Release   Keytrack   Trigger
+ *         Pitch Mod / Source   Portamento / Mode   MOD  Select   Source   Amount   Destination
+ *   ARP   Active / Range   Tempo / Clock   Mode      Pitchbend Scale   GLB  Mastertune / Control X   Voices / Quality
+ *   VCF   Cutoff / Keytrack   Env1 Sens / Velo Sens   Cutoff Mod / Source   Resonance   VCA  Volume / Velo Sens   Panning
  *
- * One sz_t is one instance (one plugin): no globals. Parameters are floats in their own units (a knob 0..1, a choice
- * or a switch its index). All calls from one thread (the audio thread). The synth is mono; the SPACE reverb after it
- * (dsp/fx.h) makes it stereo. */
+ *   sources   OSC 1 and 2: pulse (PW 1..50 %), saw, triangle; OSC 2 also XMOD (its square XOR OSC 3's), SYNC (slave to
+ *             OSC 3), KEYTRACK on / off; OSC 3: pulse, saw, triangle, an octave lower at the top; pink NOISE
+ *   mixer     four levels that overdrive the filter's input from about 40 (one oscillator) or 30 (several)
+ *   filter    one 24 dB transistor ladder, self-oscillating; cutoff in semitone steps (57 with KEYTRACK 32: the note)
+ *   EGs       ENV 1 (the filter's) and ENV 2 (the VCA's): ADSR, KEYTRACK, TRIGGER single 1 / 2, retrigger 1 / 2
+ *   mod       LFO 1 (sine, triangle, saw, pulse, S+H; triangle, saw and pulse also clocked), LFO 2 (triangle, DELAY),
+ *             PITCH MOD and CUTOFF MOD with a source each, four matrix units (16 sources x 16 destinations)
+ *   arp       OFF / ON / HOLD, RANGE 1..10 octaves, TEMPO 48..300 or MID (the host), note values and 16 rhythms,
+ *             UP / DOWN / ALT / RANDOM and the three ASSIGN modes (the order played)
+ *   added     VOICES: MONO, or PARA (up to 8 keys, each its own three oscillators, through the one filter); QUALITY
+ *
+ * One sz_t is one instance (one plugin): no globals. All calls from one thread (the audio thread). */
 #pragma once
 #include <stdint.h>
 
@@ -26,60 +30,59 @@ extern "C" {
 #endif
 
 /* ------------------------------------------------------------- the parameters --- */
-enum { MX_SRC, MX_DEST, MX_AMT, MX_COUNT };
-#define SZ_SLOTS 3
-#define MXP(s, f) (P_MX1 + (s) * MX_COUNT + (f))
+enum { MU_SRC, MU_AMT, MU_DEST, MU_COUNT };
+#define SZ_UNITS 4
+#define MUP(u, f) (P_MOD1 + (u) * MU_COUNT + (f))
 enum {
-    P_O1_OCT = 0, P_O1_SEMI, P_O1_SHAPE, P_O1_PW,                                    /* OSC 1 */
-    P_O2_OCT, P_O2_SEMI, P_O2_DETUNE, P_O2_SHAPE, P_O2_PW, P_O2_SYNC,                /* OSC 2 */
-    P_O3_OCT, P_O3_SEMI, P_O3_DETUNE, P_O3_SHAPE, P_O3_PW,                           /* OSC 3 */
-    P_LV_O1, P_LV_O2, P_LV_O3, P_LV_NOISE, P_LV_RING, P_DRIVE,                       /* MIXER */
-    P_CUTOFF, P_RES, P_FTYPE, P_F_ENV, P_F_KEY, P_F_VEL, P_F_LFO,                    /* FILTER */
-    P_FE_A, P_FE_D, P_FE_S, P_FE_R,                                                  /* FILTER ENV */
-    P_AE_A, P_AE_D, P_AE_S, P_AE_R, P_A_VEL, P_TRIG,                                 /* AMP ENV */
-    P_L1_RATE, P_L1_SHAPE, P_L1_SYNC, P_L1_DELAY, P_L1_KEY, P_L1_PITCH, P_L1_PW,     /* LFO 1 */
-    P_L2_RATE, P_L2_SHAPE, P_MW_DEPTH,                                               /* LFO 2, the wheel */
-    P_MX1, P_MX_END = P_MX1 + SZ_SLOTS * MX_COUNT - 1,                               /* the matrix */
-    P_GL_TIME, P_GL_MODE,                                                            /* GLIDE */
-    P_VMODE, P_PRIORITY, P_BEND,                                                     /* VOICES */
-    P_AR_ON, P_AR_MODE, P_AR_OCT, P_AR_DIV, P_AR_RATE, P_AR_SYNC, P_AR_GATE, P_AR_LATCH, P_AR_SWING,   /* ARP */
-    P_VOLUME, P_TUNE, P_QUALITY,                                                     /* OUTPUT */
-    P_RV_ON, P_RV_TYPE, P_RV_DECAY, P_RV_MOD, P_RV_TONE, P_RV_MIX,                   /* SPACE */
+    P_O1_SEMI = 0, P_O1_TUNE, P_O1_SHAPE, P_O1_PW,                                          /* OSC1 */
+    P_O2_SEMI, P_O2_TUNE, P_O2_SHAPE, P_O2_PW, P_O2_SYNC, P_O2_KEY,                         /* OSC2 */
+    P_O3_SEMI, P_O3_TUNE, P_O3_SHAPE,                                                       /* OSC3 */
+    P_L1_SPEED, P_L1_SHAPE, P_L2_SPEED, P_L2_DELAY,                                         /* LFOs */
+    P_MX_O1, P_MX_O2, P_MX_O3, P_MX_NOISE,                                                  /* MIX */
+    P_E1_A, P_E1_D, P_E1_S, P_E1_R, P_E1_KEY, P_E1_TRIG,                                    /* ENV1 */
+    P_E2_A, P_E2_D, P_E2_S, P_E2_R, P_E2_KEY, P_E2_TRIG,                                    /* ENV2 */
+    P_PM_AMT, P_PM_SRC, P_PORTA, P_PORTA_MODE,                                              /* pitch mod, portamento */
+    P_MOD1, P_MOD_END = P_MOD1 + SZ_UNITS * MU_COUNT - 1,                                   /* MOD 1..4 */
+    P_AR_ACTIVE, P_AR_RANGE, P_AR_TEMPO, P_AR_CLOCK, P_AR_MODE,                             /* ARP */
+    P_BEND, P_MASTER, P_CTRLX, P_VOICES, P_QUALITY,                                         /* GLB */
+    P_CUTOFF, P_F_KEY, P_F_ENV, P_F_VEL, P_F_MOD, P_F_MODSRC, P_RES,                        /* VCF */
+    P_VOLUME, P_A_VEL, P_PAN,                                                               /* VCA */
     SZ_NPARAM
 };
+#define P_E(env, i) ((env) ? P_E2_A + (i) : P_E1_A + (i))   /* i: 0 A, 1 D, 2 S, 3 R, 4 KEY, 5 TRIG */
 
-enum { PK_KNOB, PK_BIPOLAR, PK_CHOICE, PK_SWITCH };
+enum { PK_INT, PK_CHOICE };
 typedef struct {
-    const char *name;                    /* "OSC 1 SHAPE" */
+    const char *name;                    /* "OSC 1 SEMITONE" */
     uint8_t kind;
-    uint8_t count;                       /* PK_CHOICE: the choices */
-    float def;                           /* the default (INIT) */
-    const char *const *choice;           /* PK_CHOICE: their names */
+    int16_t min, max;                    /* the range (a choice: 0 .. count - 1) */
+    int16_t def;                         /* the default (INIT) */
+    const char *const *choice;           /* PK_CHOICE: the names */
+    const char *const *led;              /* PK_CHOICE: what the 3-digit display shows */
 } sz_param_t;
 extern const sz_param_t SZ_PARAMS[SZ_NPARAM];
-extern const char *const SZ_SHORT[SZ_NPARAM];
 const sz_param_t *sz_param_info(int p);
-float sz_param_max(int p);               /* 1 for a knob or a switch, count - 1 for a choice */
-void sz_value_text(int p, float v, char *out, int len);   /* the value as the panel shows it: "2.45 kHz" */
-void sz_param_short(int p, char *out, int len);
+float sz_param_min(int p);
+float sz_param_max(int p);
+void sz_value_text(int p, float v, char *out, int len);   /* in words, for the host: "Sawtooth", "-12 semitones" */
+void sz_value_led(int p, float v, char *out, int len);    /* as the 3-digit display shows it: "SAU", "-12" ('.' after a digit lights its point) */
 
 /* the choices */
-enum { OCT_32, OCT_16, OCT_8, OCT_4, OCT_2 };
-enum { FT_LP24, FT_LP12, FT_BP, FT_HP };
-enum { TR_SINGLE, TR_MULTI };
-enum { LS_TRI, LS_SQR, LS_SAW, LS_RAMP, LS_SH, LS_SG, NLS };
-enum { MS_LFO1, MS_LFO2, MS_FENV, MS_AENV, MS_VEL, MS_KEY, MS_MW, MS_AT, MS_BEND, MS_RANDOM, NMS };
-enum { MD_PITCH, MD_O1, MD_O2, MD_O3, MD_PW, MD_SHAPE, MD_CUTOFF, MD_RES, MD_LV1, MD_LV2, MD_LV3, MD_NOISE, MD_RING,
-       MD_DRIVE, MD_L1RATE, MD_L2RATE, MD_AMP, MD_FENV, NMD };
-enum { GL_OFF, GL_ON, GL_LEGATO };
-enum { VM_MONO, VM_PARA };
-enum { PRI_LAST, PRI_LOW, PRI_HIGH };
-enum { AM_UP, AM_DOWN, AM_ALT, AM_RANDOM, AM_ORDER };
+enum { SH_PULSE, SH_SAW, SH_TRI, SH_XMOD };
+enum { L1_SINE, L1_TRI, L1_SAW, L1_PULSE, L1_SH, L1_TRI_CLK, L1_SAW_CLK, L1_PULSE_CLK, NL1 };
+enum { TR_SINGLE1, TR_SINGLE2, TR_RETRIG1, TR_RETRIG2 };
+enum { MS_OFF, MS_LFO1, MS_LFO1_MW, MS_LFO1_AT, MS_LFO2, MS_LFO2_ENV1, MS_ENV1, MS_ENV2, MS_VEL, MS_KEY, MS_FOLLOW,
+       MS_BEND, MS_MW, MS_AT, MS_BREATH, MS_CTRLX, NMS };
+enum { MD_PITCH, MD_O1_PITCH, MD_O2_PITCH, MD_O3_PITCH, MD_PW1, MD_PW2, MD_O1_LVL, MD_O2_LVL, MD_O3_LVL, MD_NOISE,
+       MD_CUTOFF, MD_RES, MD_VOLUME, MD_PAN, MD_L1_SPEED, MD_MOD1_AMT, NMD };
+enum { PM_NORMAL, PM_FINGERED };
+enum { AA_OFF, AA_ON, AA_HOLD };
+enum { AM_UP, AM_DOWN, AM_ALT, AM_RANDOM, AM_AS_UP, AM_AS_DOWN, AM_AS_ALT, NAM };
+#define SZ_NCLOCK 34                     /* 18 note values (1/1 .. 1/32, dotted and triplet), then the rhythms r1..r16 */
+#define SZ_TEMPO_MID 47                  /* TEMPO at 47: "Mid", the host's tempo */
+enum { VO_MONO, VO_PARA };
 enum { Q_ECO, Q_HIGH, Q_ULTRA, Q_MAX, Q_RENDER, NQ };
-enum { RV_PLATE, RV_CATHEDRAL };
-/* clock divisions: 1 .. 1/32 */
-enum { DV_1, DV_2, DV_2T, DV_4D, DV_4, DV_4T, DV_8D, DV_8, DV_8T, DV_16D, DV_16, DV_16T, DV_32, NDV };
-#define SZ_PARA 8                         /* PARA: the keys at once */
+#define SZ_PARA 8
 
 /* ----------------------------------------------------------------- the engine --- */
 typedef struct sz sz_t;
@@ -94,20 +97,19 @@ void sz_note_on(sz_t *k, int note, float vel);   /* a MIDI note, vel 0..1 */
 void sz_note_off(sz_t *k, int note);
 void sz_sustain(sz_t *k, int on);
 void sz_bend(sz_t *k, float v);                  /* -1..1 */
-void sz_modwheel(sz_t *k, float v);              /* 0..1 */
+void sz_cc(sz_t *k, int cc, float v);            /* 1 mod wheel, 2 breath, CONTROL X's number, 74: see below; 0..1 */
 void sz_pressure(sz_t *k, float v);              /* 0..1 */
 /* MIDI CC 74 (brightness): it moves the cutoff around where the knob stands (64: no change), the knob itself stays */
 void sz_brightness(sz_t *k, float v);            /* 0..1 */
-/* the host's transport, each block: its tempo, where it is (quarter notes) and whether it plays */
 void sz_transport(sz_t *k, float bpm, double ppq, int playing);
 void sz_offline(sz_t *k, int on);
 void sz_all_off(sz_t *k);
 void sz_render(sz_t *k, float *l, float *r, int n);
 
 /* for the panel */
-int sz_sounding(const sz_t *k, int *notes, int max);   /* the notes playing now (0 when silent) */
-float sz_env(const sz_t *k, int which);          /* 0 the filter env, 1 the amp env */
-float sz_lfo(const sz_t *k, int which);          /* -1..1 */
+int sz_sounding(const sz_t *k, int *notes, int max);
+float sz_env(const sz_t *k, int which);
+float sz_lfo(const sz_t *k, int which);
 
 #ifdef __cplusplus
 }

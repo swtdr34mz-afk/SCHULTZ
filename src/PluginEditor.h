@@ -1,13 +1,17 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
-/* SCHULTZ's panel: graphite powder-coated steel between bead-blasted aluminium end plates, soft black knobs with a
- * white line, rotary switches, red-lit buttons, a red LED display. The main panel holds what you play with; the band
- * below it (EDIT) holds the arpeggiator, the mod matrix, the keyboard settings and the SPACE. On the steel the life of
- * an instrument that gets played (dust, smudges, scratches, a desk lamp's reflection showing in places), under the
- * knobs, which have their own wear. Drawn at 1880 x 940 and scaled to the window. */
+/* SCHULTZ's front: a 2U rack front in dark slate, as the hardware it follows has it. Left the modulation table in its
+ * orange oval around the 3-digit LED display, the SCHULTZ logo, the scroll keys (Store, Compare); in the middle the
+ * Mode and Shift keys; right the parameter matrix, six rows with an LED each, and under its six columns six endless
+ * encoders (the first one red, as on the photos).
+ *
+ * Playing it as the hardware: Mode (or a click on a row) picks the row, the encoders edit that row's six parameters,
+ * Shift the orange ones (the row's LED flashes); the display shows the value, otherwise the program. A click on a
+ * printed parameter picks it too, and dragging it edits it; a right-click on an encoder or a parameter opens the DAW's
+ * menu for it (MIDI Learn). Store/Compare step through the programs, Shift + Store saves; a click on the display lists
+ * them. Drawn at 2000 x 362 and scaled to the window. */
 #pragma once
 #include "PluginProcessor.h"
-#include "SectionZoom.h"
 
 juce::String szValueText(int i, float v);
 
@@ -17,138 +21,105 @@ struct Fonts {
     juce::Typeface::Ptr semi, bold, mono;
     static Fonts &get();
     static void release();
-    juce::Font label(float h) const;
-    juce::Font heading(float h) const;
-    juce::Font oled(float h) const;
+    juce::Font print(float h) const;     /* the panel's condensed print */
+    juce::Font tag(float h) const;       /* the groups' tags: bold, italic */
 };
-
-class Panel;
 
 struct UiResources {
     UiResources() = default;
     ~UiResources();
 };
 
-/* a control on the panel: a parameter; with an alternative (KNOB SHIFT) it shows that one while shift is on */
-class Control : public juce::Component
-{
-public:
-    Control(Panel &p, int param, juce::String label);
-    int index() const;
-    float value() const;
-    void setValue(float v);
-    void begin();
-    void end();
-    bool changed();
-    juce::String label, altLabel;
-    int alt = -1;
-    juce::String shownLabel() const;
-protected:
-    bool hostMenu(const juce::MouseEvent &e);
-    bool menuClick = false;
-    Panel &panel;
-    int param;
-    float drawn = -100.0f;
-    int drawnIndex = -1;
-};
+class Panel;
 
-class Knob : public Control
+/* one of the six encoders: endless, a dot that turns with it */
+class Encoder : public juce::Component, public juce::TooltipClient
 {
 public:
-    Knob(Panel &p, int param, juce::String label, int size = 0);   /* size: 0 small, 1 big, 2 the cutoff */
+    Encoder(Panel &p, int column) : panel(p), col(column) {}
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
     void mouseUp(const juce::MouseEvent &) override;
     void mouseDoubleClick(const juce::MouseEvent &) override;
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
-    int size;
-    float diameter() const { return size == 2 ? 70.0f : size == 1 ? 50.0f : 38.0f; }
-    std::vector<juce::String> stepLabels;    /* a rotary switch: the names around it */
-    juce::String minText, maxText;           /* a scale's ends ("0" "10", "-5" "+5") */
+    juce::String getTooltip() override;
+    float angle = 0.0f;
 private:
-    float startV = 0;
+    Panel &panel;
+    int col, dragParam = -1;
+    float acc = 0.0f, lastY = 0.0f;
+    bool menu = false;
 };
 
-/* a backlit button: a switch, one value of a choice (radio), a choice stepped through (cycle), or an action */
-class Button : public Control
+/* a rubber key (drawn by the panel); this takes the clicks and shows it pressed */
+class Key : public juce::Component
 {
 public:
-    enum Kind { SWITCH, RADIO, CYCLE, ACTION };
-    Button(Panel &p, Kind k, int param, juce::String label, int radioValue = 0);
     std::function<void()> onPress;
-    std::function<bool()> lit;
-    std::function<bool()> blink;
     void paint(juce::Graphics &) override;
-    void mouseDown(const juce::MouseEvent &) override;
-    bool isLit() const;
-    bool showValue = true;                   /* CYCLE: the value under it */
-    Kind kind;
-    int radioValue;
+    void mouseDown(const juce::MouseEvent &) override { down = true; repaint(); if (onPress) onPress(); }
+    void mouseUp(const juce::MouseEvent &) override { down = false; repaint(); }
+    bool round = true;
+private:
+    bool down = false;
 };
 
-/* a choice as a row of LEDs with their names over them (SLOPE 6 12 18 24); a click on one picks it */
-class LedRow : public Control
-{
-public:
-    LedRow(Panel &p, int param, std::vector<juce::String> names);
-    void paint(juce::Graphics &) override;
-    void mouseDown(const juce::MouseEvent &) override;
-    std::vector<juce::String> names;
-};
-
-class Display : public juce::Component
+class Display : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit Display(Panel &p) : panel(p) {}
     void paint(juce::Graphics &) override;
+    void mouseDown(const juce::MouseEvent &) override;
 private:
     Panel &panel;
 };
 
-/* the dust, the smudges and the scratches on the steel (painted with the panel, under the knobs) */
-struct Grime {
-    void paint(juce::Graphics &, int w, int h);
-    juce::Image img;
-};
+/* a printed parameter in the matrix: where its main and its orange part sit */
+struct Hit { juce::Rectangle<float> main, alt; int row, col; };
 
-void paintOled(juce::Graphics &g, juce::Rectangle<float> r);
-
-struct Module {
-    juce::String title;
-    int x, y, w, h;
-    bool edit = false;                       /* in the EDIT band */
-};
-
-class Panel : public juce::Component, private juce::Timer
+class Panel : public juce::Component, public juce::TooltipClient, private juce::Timer
 {
 public:
     explicit Panel(SzProcessor &p);
+    ~Panel() override;
     void paint(juce::Graphics &) override;
-    void touched(int index);
+    void mouseDown(const juce::MouseEvent &) override;
+    void mouseDrag(const juce::MouseEvent &) override;
+    void mouseUp(const juce::MouseEvent &) override;
+    void mouseDoubleClick(const juce::MouseEvent &) override;
+    juce::String getTooltip() override;
+
+    static constexpr int W = 2000, H = 362;
     SzProcessor &proc;
-    juce::Colour amber{ 0xffff3a2e };       /* (the LEDs' red; the name kept from the shared code) */
+    int row = 5;                           /* the row the encoders edit (the VCF's, as the hardware starts) */
+    bool shift = false;
+    int slot = 0;                          /* MOD: the unit Select points at */
     int lastTouched = -1;
-    juce::uint32 touchedAt = 0;
-    juce::uint32 blinkPhase = 0;
-    bool shift = false;                      /* KNOB SHIFT: the EG knobs are DELAY, HOLD, VEL AMT, KB TRACK */
-    static constexpr int W = 1880, H = 940, CHEEK = 44;
-    std::vector<szoom::Section> zoomSections() const;   /* (the section zoom: each module and its name) */
+    juce::uint32 touchedAt = 0, blink = 0, midiAt = 0;
+    bool edited = false;
+    int shownProgram = -1;
+
+    int paramAt(int r, int c, bool alt) const;   /* the parameter at a place (-2: MOD's Select, -1: none) */
+    void step(int param, int steps);             /* an encoder's or a drag's steps */
+    void setParam(int param, float v);
+    void touched(int param);
+    juce::String ledText() const;
+    void hostMenu(int param);
+    void storeDialog();
+    void programMenu();
+    static juce::Colour orange() { return juce::Colour(0xfff0a22a); }
 private:
     void timerCallback() override;
-    std::vector<std::unique_ptr<Control>> controls;
-    std::vector<Module> modules;
-    std::vector<Knob *> knobs;
-    std::vector<std::pair<juce::Point<float>, juce::String>> texts;   /* small printed labels */
+    void layout();
+    const Hit *hitAt(juce::Point<float> p, bool &alt) const;
+    std::vector<Hit> hits;
+    std::unique_ptr<Encoder> enc[6];
+    Key store, compare, mode, shiftKey;
     Display display{ *this };
-    Grime grime;
-    juce::Image tag, face, cheekL, cheekR;
-    void paintKnob(juce::Graphics &, Knob &);
-    Knob *knob(int param, const char *label, int x, int y, int size = 0);
-    Button *button(Button::Kind k, int param, const char *label, int x, int y, int radio = 0);
-    Button *action(const char *label, int x, int y, std::function<void()> f, std::function<bool()> lit = {});
-    void build();
-    bool shownShift = false;
+    juce::Image front, grimeImg, tag;
+    int dragParam = -1;
+    float dragAcc = 0, dragLast = 0;
 };
 
 } // namespace sz_ui
@@ -159,13 +130,13 @@ public:
     explicit SzEditor(SzProcessor &);
     ~SzEditor() override;
     void resized() override;
-    void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0a0a0b)); }
+    void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0d0e10)); }
     sz_ui::Panel &getPanel() { return panel; }
 private:
     SzProcessor &proc;
     juce::SharedResourcePointer<sz_ui::UiResources> resources;
     sz_ui::Panel panel;
-    szoom::Driver zoom{*this, panel, (float)sz_ui::Panel::W, (float)sz_ui::Panel::H, juce::Colour(0xffff3a2e), juce::Colour(0xffeceded)};   /* (the section zoom) */
+    juce::TooltipWindow tips{ this, 600 };
     bool ready = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SzEditor)
 };

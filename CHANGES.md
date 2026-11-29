@@ -5,10 +5,11 @@ The newest first. To release a new version: raise the number in VERSION and put 
 downloads are built into it, and the website and the Discord post follow.
 
 ## 0.1.0
-- First version: a mono and paraphonic synth with three oscillators (triangle to saw to a narrowing square, SEMI, DETUNE, PW, SYNC), ring modulator, noise and a DRIVE stage that pushes the mixer hard into the filter.
-- One ladder filter with LP 24, LP 12, BP and HP, self-oscillating; ENV, KEYTRACK, VELOCITY and LFO 1 on the cutoff.
-- PARA mode: up to 8 keys at once, each with its own three oscillators, through the one filter and envelopes.
-- Two ADSR envelopes (single or multi trigger), two LFOs (incl. S+H and S+G, host sync, delay), a three-slot mod matrix, glide (on or legato), an arpeggiator (UP, DOWN, ALT, RND, ORDER, 1-4 octaves, swing) and a SPACE reverb.
-- MIDI CC 74 moves the cutoff around the knob; right-click on any control for the DAW's menu (MIDI Learn).
-- 34 factory sounds: basses, leads, PARA chords and pads, arps, FX and drums.
+- First version: a mono synth after a German 2U rack mono synth of 1996, with its front panel and its parameter matrix - six rows, six endless encoders (the first one red), Mode and Shift, the 3-digit LED display, the mod table in the orange oval.
+- Three oscillators: pulse with PW, saw and triangle; OSC 2 with cross modulation, sync to OSC 3 and keytrack on/off; pink noise; a mixer that overdrives the filter from about 40.
+- One self-oscillating 24 dB ladder filter with keytrack, ENV 1 and velocity, plus a cutoff modulation with its own source.
+- Two envelopes with keytrack and four trigger modes, LFO 1 (five shapes, three of them also clock-synced), LFO 2 with delay, pitch modulation and four mod units with 16 sources and 16 destinations.
+- Portamento (normal or fingered), an arpeggiator (off / on / hold, 1-10 octaves, note values and 16 rhythms, up / down / alt / random and assign) and a PARA mode for up to 8 keys.
+- MIDI CC 74 moves the cutoff around the knob; right-click on any encoder or parameter for the DAW's menu (MIDI Learn).
+- 32 factory sounds: basses, leads, PARA chords, arps, FX and drums.
 - VST3 for Windows, VST3 / AU / Standalone for the Mac, VST3 / LV2 / Standalone for Linux.

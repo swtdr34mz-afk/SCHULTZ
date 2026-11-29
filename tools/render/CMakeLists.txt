@@ -20,7 +20,7 @@ juce_add_binary_data(SZRenderData SOURCES
     ${R}/fonts/FiraSans-SemiBold.ttf ${R}/fonts/FiraSans-Bold.ttf ${R}/fonts/AnonymousPro-Bold.ttf ${R}/res/swtdr34mz-tag.png)
 target_sources(sz_render PRIVATE render.cpp
     ${R}/src/PluginProcessor.cpp ${R}/src/PluginEditor.cpp ${R}/src/Art.cpp
-    ${R}/dsp/schultz.c ${R}/dsp/params.c ${R}/dsp/params_data.c ${R}/dsp/presets.c ${R}/dsp/fx.c)
+    ${R}/dsp/schultz.c ${R}/dsp/params.c ${R}/dsp/params_data.c ${R}/dsp/presets.c)
 target_include_directories(sz_render PRIVATE ${R}/dsp ${R}/src)
 target_compile_definitions(sz_render PRIVATE
     JucePlugin_Name="SCHULTZ" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
@@ -34,7 +34,7 @@ target_link_libraries(sz_render PRIVATE SZRenderData juce::juce_audio_utils juce
 juce_add_console_app(sz_ui_test PRODUCT_NAME "sz_ui_test")
 target_sources(sz_ui_test PRIVATE ui_test.cpp
     ${R}/src/PluginProcessor.cpp ${R}/src/PluginEditor.cpp ${R}/src/Art.cpp
-    ${R}/dsp/schultz.c ${R}/dsp/params.c ${R}/dsp/params_data.c ${R}/dsp/presets.c ${R}/dsp/fx.c)
+    ${R}/dsp/schultz.c ${R}/dsp/params.c ${R}/dsp/params_data.c ${R}/dsp/presets.c)
 target_include_directories(sz_ui_test PRIVATE ${R}/dsp ${R}/src)
 get_target_property(SZ_DEFS sz_render COMPILE_DEFINITIONS)
 target_compile_definitions(sz_ui_test PRIVATE ${SZ_DEFS})
