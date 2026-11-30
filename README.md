@@ -73,4 +73,5 @@ License: MPL-2.0.
 **PHONE** (on the rack, right of the encoders): switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets the filter, both envelopes, the mix as faders, the arpeggiator, portamento, LFO 1, ALL OFF and the programs (< >).
 Nothing to install; *New link* makes old codes stop working. Windows may ask once about network access: allow it for
 private networks.
+**EDIT** on the phone makes it your own page: hide controls, add any other control of the plugin, move and rename them, pick knob / fader / list and make your own tabs (saved on this computer; **DEFAULT** brings the original back).
 
