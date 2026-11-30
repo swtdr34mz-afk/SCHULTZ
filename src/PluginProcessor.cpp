@@ -73,11 +73,11 @@ void SzProcessor::setupRemote()
     remote.addParam(paramId(P_L1_SPEED), "LFO 1 Speed", "PERFORM");
     remote.addAction("alloff", "All Off", "PERFORM", [this] { panicRequest = 1; }, K::pad);
     remote.setPresetHooks([this](int d) {
-                              const int n = getNumPrograms();
+                              const int n = numSounds();
                               if (n > 0)
-                                  setCurrentProgram((juce::jlimit(0, n - 1, program) + d + n) % n);
+                                  loadSound((juce::jlimit(0, n - 1, sound) + d + n) % n);
                           },
-                          [this] { return getProgramName(program); });
+                          [this] { return soundName(sound); });
     remote.start();
 }
 
@@ -215,16 +215,17 @@ juce::String SzProcessor::importDumps(const juce::File &f)
     if (sounds.size() == 1) { applyValues(sounds[0]); return {}; }
     auto base = f.getFileNameWithoutExtension().toUpperCase().retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_").trim().substring(0, 15).trim();
     if (base.isEmpty()) base = "SYSEX";
-    int first = -1;
+    auto folder = presetFolder().getChildFile(base);
+    if (folder.isDirectory())   /* (the same bank again: its old files go) */
+        for (auto &old : folder.findChildFiles(juce::File::findFiles, false, "*.schultz")) old.deleteFile();
     for (size_t i = 0; i < sounds.size(); i++) {
         auto name = base + " " + juce::String((int)i + 1).paddedLeft('0', 2);
-        if (savePresetValues(name, sounds[i], false) < 0) return "Could not save the sounds in " + presetFolder().getFullPathName();
+        if (savePresetValues(name, sounds[i], false, base) < 0) return "Could not save the sounds in " + folder.getFullPathName();
     }
     loadUserPresets();
-    for (size_t i = 0; i < userPresets.size(); i++)
-        if (userPresets[i].name == base + " 01") { first = SZ_NPRESETS + (int)i; break; }
-    if (first >= 0) setCurrentProgram(first);
-    return juce::String((int)sounds.size()) + " sounds imported as USER presets: " + base + " 01 ... " + juce::String((int)sounds.size()).paddedLeft('0', 2);
+    for (int i = 0; i < (int)userPresets.size(); i++)
+        if (userPresets[(size_t)i].bank == base) { loadSound(SZ_NPRESETS + i); break; }
+    return juce::String((int)sounds.size()) + " sounds loaded as the bank " + base + " (in the list under " + base + ").";
 }
 
 bool SzProcessor::exportSysex(const juce::File &f)
@@ -280,10 +281,10 @@ void SzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
 /* -------------------------------------------------------------------------------- programs --- */
 static bool keptOnProgramChange(int i) { return i == P_QUALITY; }   /* (settings, not sound) */
 
-void SzProcessor::setCurrentProgram(int index)
+void SzProcessor::loadSound(int index)
 {
-    if (index < 0 || index >= getNumPrograms()) return;
-    program = index;
+    if (index < 0 || index >= numSounds()) return;
+    sound = index;
     std::vector<float> v((size_t)SZ_NPARAM);
     if (index < SZ_NPRESETS) sz_preset_values(index, v.data());
     else v = userPresets[(size_t)(index - SZ_NPRESETS)].v;
@@ -292,13 +293,23 @@ void SzProcessor::setCurrentProgram(int index)
         auto *p = params[(size_t)i];
         p->setValueNotifyingHost(p->convertTo0to1(v[(size_t)i]));
     }
-    updateHostDisplay(ChangeDetails().withProgramChanged(true));
+    if (index < SZ_NPRESETS) { hostProgram = index; updateHostDisplay(ChangeDetails().withProgramChanged(true)); }
 }
 
-const juce::String SzProcessor::getProgramName(int index)
+juce::String SzProcessor::soundName(int index) const
 {
     if (index >= 0 && index < SZ_NPRESETS) return SZ_PRESETS[index].name;
-    if (index >= SZ_NPRESETS && index < getNumPrograms()) return userPresets[(size_t)(index - SZ_NPRESETS)].name;
+    if (index >= SZ_NPRESETS && index < numSounds()) return userPresets[(size_t)(index - SZ_NPRESETS)].name;
+    return {};
+}
+
+juce::String SzProcessor::soundGroup(int index) const
+{
+    if (index >= 0 && index < SZ_NPRESETS) return SZ_PRESETS[index].category;
+    if (index >= SZ_NPRESETS && index < numSounds()) {
+        auto &b = userPresets[(size_t)(index - SZ_NPRESETS)].bank;
+        return b.isEmpty() ? juce::String("USER") : b;
+    }
     return {};
 }
 
@@ -310,20 +321,27 @@ juce::File SzProcessor::presetFolder()
 void SzProcessor::loadUserPresets()
 {
     userPresets.clear();
-    auto files = presetFolder().findChildFiles(juce::File::findFiles, false, "*.schultz");
-    files.sort();
     float def[SZ_NPARAM];
     sz_preset_values(0, def);
-    for (auto &f : files)
-        if (auto xml = juce::XmlDocument::parse(f)) {
-            if (!xml->hasTagName("SCHULTZPRESET")) continue;
-            UserPreset u;
-            u.name = xml->getStringAttribute("name", f.getFileNameWithoutExtension());
-            u.v.resize((size_t)SZ_NPARAM);
-            for (int i = 0; i < SZ_NPARAM; i++)
-                u.v[(size_t)i] = juce::jlimit(sz_param_min(i), sz_param_max(i), (float)xml->getDoubleAttribute("p" + juce::String(i), def[i]));
-            userPresets.push_back(std::move(u));
-        }
+    auto read = [&](const juce::File &dir, const juce::String &bank) {
+        auto files = dir.findChildFiles(juce::File::findFiles, false, "*.schultz");
+        files.sort();
+        for (auto &f : files)
+            if (auto xml = juce::XmlDocument::parse(f)) {
+                if (!xml->hasTagName("SCHULTZPRESET")) continue;
+                UserPreset u;
+                u.name = xml->getStringAttribute("name", f.getFileNameWithoutExtension());
+                u.bank = bank;
+                u.v.resize((size_t)SZ_NPARAM);
+                for (int i = 0; i < SZ_NPARAM; i++)
+                    u.v[(size_t)i] = juce::jlimit(sz_param_min(i), sz_param_max(i), (float)xml->getDoubleAttribute("p" + juce::String(i), def[i]));
+                userPresets.push_back(std::move(u));
+            }
+    };
+    read(presetFolder(), {});   /* the user's own: USER */
+    auto banks = presetFolder().findChildFiles(juce::File::findDirectories, false);
+    banks.sort();
+    for (auto &d : banks) read(d, d.getFileName().toUpperCase());   /* each folder: a bank of its own */
 }
 
 int SzProcessor::savePreset(const juce::String &name)
@@ -333,7 +351,7 @@ int SzProcessor::savePreset(const juce::String &name)
     return savePresetValues(name, v);
 }
 
-int SzProcessor::savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload)
+int SzProcessor::savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload, const juce::String &bank)
 {
     auto clean = name.trim().toUpperCase().substring(0, 20);
     if (clean.isEmpty()) return -1;
@@ -341,16 +359,15 @@ int SzProcessor::savePresetValues(const juce::String &name, const std::vector<fl
     xml.setAttribute("name", clean);
     xml.setAttribute("version", 1);
     for (int i = 0; i < SZ_NPARAM; i++) xml.setAttribute("p" + juce::String(i), (double)v[(size_t)i]);
-    auto folder = presetFolder();
+    auto folder = bank.isEmpty() ? presetFolder() : presetFolder().getChildFile(bank);
     folder.createDirectory();
     if (!xml.writeTo(folder.getChildFile(juce::File::createLegalFileName(clean) + ".schultz"))) return -1;
     if (!reload) return 0;
     loadUserPresets();
     for (size_t i = 0; i < userPresets.size(); i++)
-        if (userPresets[i].name == clean) {
-            program = SZ_NPRESETS + (int)i;
-            updateHostDisplay(ChangeDetails().withProgramChanged(true));
-            return program;
+        if (userPresets[i].name == clean && userPresets[i].bank.isEmpty() == bank.isEmpty()) {
+            sound = SZ_NPRESETS + (int)i;
+            return sound;
         }
     return -1;
 }
@@ -360,7 +377,9 @@ void SzProcessor::getStateInformation(juce::MemoryBlock &dest)
 {
     auto state = apvts.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
-    xml->setAttribute("program", program);
+    xml->setAttribute("program", sound);
+    xml->setAttribute("soundName", soundName(sound));
+    xml->setAttribute("soundGroup", soundGroup(sound));
     xml->setAttribute("view", view.load());
     for (int i = 0; i < NVIEW; i++) xml->setAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), (double)viewScale[i].load());
     copyXmlToBinary(*xml, dest);
@@ -370,7 +389,14 @@ void SzProcessor::setStateInformation(const void *data, int size)
 {
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, size));
     if (!xml || !xml->hasTagName(apvts.state.getType())) return;
-    program = juce::jlimit(0, getNumPrograms() - 1, xml->getIntAttribute("program", 0));
+    {   /* the sound it was on: found again by its name and group (the files may have changed since), else its number */
+        auto nm = xml->getStringAttribute("soundName"), gr = xml->getStringAttribute("soundGroup");
+        sound = juce::jlimit(0, numSounds() - 1, xml->getIntAttribute("program", 0));
+        if (nm.isNotEmpty())
+            for (int i = 0; i < numSounds(); i++)
+                if (soundName(i) == nm && soundGroup(i) == gr) { sound = i; break; }
+        hostProgram = sound < SZ_NPRESETS ? sound : hostProgram;
+    }
     view.store(juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", view.load())));
     for (int i = 0; i < NVIEW; i++) {
         auto a = i == 0 ? juce::String("uiScale") : "uiScale" + juce::String(i);

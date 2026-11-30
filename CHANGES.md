@@ -4,9 +4,17 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
-## 0.2.1
+## 0.3.2
 <!-- no-announce -->
 Fix: the phone remote connects at once - a phone browser's spare connections no longer hold it up, so no more scanning the QR code twice. The PHONE panel now says that Windows and the phone each ask once about network access.
+
+## 0.3.1
+- Banks in their own folders: a loaded .syx / .mid with several sounds becomes a bank - a folder of its own in Documents/SCHULTZ/Presets, its own group in the sound list (counted 01, 02 ... as on the hardware). Your own sounds stay under USER. Loading the same file again replaces the bank instead of doubling it. Any folder you make in Presets shows up as a bank too.
+- Fixed: after loading more sounds, the new ones could not be picked until the plugin was opened again (it jumped back). The DAW's program list now holds the factory sounds only and never changes size; your sounds and banks are in SCHULTZ's own list.
+- A project remembers its sound by name, so it finds it again even after banks were added.
+
+## 0.3.0
+New: TOOLTIPS. Hold the mouse over any knob, fader or button: its name and one line on what it does (the same words as in the new manual). New: the ? button: it opens the manual, and switches the tooltips off and on again (for all swtdr34mz plugins at once).
 
 ## 0.2.0
 New: PHONE REMOTE. Click PHONE on the rack (right of the encoders), switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets the filter, both envelopes, the mix as faders, the arpeggiator, portamento, ALL OFF and the programs - nothing to install. Windows may ask once about network access: allow it for private networks.

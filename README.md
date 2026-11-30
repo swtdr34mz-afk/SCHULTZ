@@ -36,6 +36,8 @@ bearbeiten die gewählte Zeile.
   Anzeige: alle Programme als Liste.
 - **Direkt:** Klick auf einen gedruckten Parameter wählt ihn, Ziehen ändert ihn (Shift: fein), Doppelklick setzt ihn
   zurück. **Rechtsklick** auf einen Regler oder Parameter: das Menü der DAW (MIDI Learn, Automation …).
+
+- **Tooltips:** mit der Maus über einem Regler stehen bleiben: sein Name und eine Zeile, was er tut. Das **?** öffnet das Handbuch und schaltet die Tooltips aus und wieder an (für alle swtdr34mz-Plugins).
 - **MOD:** SELECT wählt eine der vier Mod-Einheiten, SOURCE / AMOUNT / DESTINATION gehören zu ihr. Die Nummern der
   Quellen und Ziele stehen im orangen Oval.
 - **ARP:** ACTIVE OFF / ON / HOLD, RANGE 1–10 Oktaven, TEMPO 48–300 oder `MId` (Tempo der DAW), CLOCK Notenwerte und
@@ -50,7 +52,8 @@ bearbeiten die gewählte Zeile.
   Fader zeigen immer dieselben Werte.
 - **Die Leiste oben:** ◀ ▶ Programm zurück / vor, Klick auf den Namen: alle Programme als Liste, **STORE** speichert
   den Sound, **LOAD .SYX / .MID** lädt Sounds der Hardware (Program Dumps als SysEx- oder MIDI-Datei: ein Sound wird
-  sofort gespielt, mehrere werden zu USER-Presets mit dem Dateinamen), **SAVE AS .SYX** schreibt den Sound als Program
+  sofort gespielt, mehrere werden zu einer Bank: ein eigener Ordner in `Dokumente/SCHULTZ/Presets` und eine eigene
+  Gruppe in der Liste; jeder Ordner dort ist eine Bank, die eigenen Sounds bleiben unter USER), **SAVE AS .SYX** schreibt den Sound als Program
   Dump (für die Hardware oder zum Teilen). Program Dumps, die per MIDI ankommen, werden ebenfalls gespielt.
 - **Ansicht:** **FULL** (Front und Fader), **RACK** (nur die Front wie an der Hardware) oder **FADERS** (nur die
   Fader – dann darf das Fenster größer sein). Jede Ansicht merkt sich ihre eigene Größe.

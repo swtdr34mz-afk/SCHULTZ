@@ -59,10 +59,19 @@ int main()
         juce::MidiFile mf; mf.setTicksPerQuarterNote(96); mf.addTrack(seq);
         { juce::FileOutputStream os(dir.getChildFile("zzsxtest.mid")); mf.writeTo(os); }
         check(proc.importDumps(dir.getChildFile("one.syx")).isEmpty() && proc.value(P_CUTOFF) == v[P_CUTOFF], "one dump (.syx): the sound loaded");
-        int before = proc.getNumPrograms();
+        int before = proc.numSounds();
         auto msg = proc.importDumps(dir.getChildFile("zzsxtest.mid"));
-        check(proc.getNumPrograms() == before + 3 && proc.getProgramName(proc.getCurrentProgram()) == "ZZSXTEST 01", "a bulk in a MIDI file: three USER presets");
-        for (int i = 1; i <= 3; i++) SzProcessor::presetFolder().getChildFile("ZZSXTEST 0" + juce::String(i) + ".schultz").deleteFile();
+        check(proc.numSounds() == before + 3 && proc.soundName(proc.currentSound()) == "ZZSXTEST 01", "a bulk in a MIDI file: three USER presets");
+        check(proc.soundGroup(proc.currentSound()) == "ZZSXTEST" && SzProcessor::presetFolder().getChildFile("ZZSXTEST").getNumberOfChildFiles(juce::File::findFiles) == 3,
+              "the bulk is a bank: a folder of its own, its own group in the list");
+        proc.importDumps(dir.getChildFile("zzsxtest.mid"));
+        check(proc.numSounds() == before + 3, "the same bank again: replaced, not doubled");
+        /* the host's program list keeps its size; a bank's sound is not a host program (the host would send it back) */
+        check(proc.getNumPrograms() == SZ_NPRESETS && proc.getCurrentProgram() < SZ_NPRESETS, "the host's list: the factory sounds, always the same size");
+        for (int i = before; i < proc.numSounds(); i++) { proc.loadSound(i); if (proc.currentSound() != i) check(false, "a bank's sound stays loaded"); }
+        juce::MemoryBlock st; proc.getStateInformation(st);
+        { SzProcessor p2; p2.setStateInformation(st.getData(), (int)st.getSize()); check(p2.currentSound() == proc.currentSound(), "a project on a bank's sound: found again"); }
+        SzProcessor::presetFolder().getChildFile("ZZSXTEST").deleteRecursively();
         auto out = dir.getChildFile("out.syx");
         proc.exportSysex(out);
         check(out.getSize() == SZ_SYSEX_LEN, "the sound out as a .syx");
