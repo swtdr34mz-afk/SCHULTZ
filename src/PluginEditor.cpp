@@ -1026,6 +1026,14 @@ SzEditor::SzEditor(SzProcessor &p) : AudioProcessorEditor(&p), proc(p), panel(p)
     };
     setResizable(true, true);
     setView(proc.view.load());
+    addAndMakeVisible(help);
+    help.place(0.615f, 0.021f, 0.016f);
+    tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
+        juce::ignoreUnused(c, pt);
+        swtd::Found f;
+        
+        return f;
+    });
 }
 void SzEditor::limits()
 {
@@ -1049,6 +1057,7 @@ void SzEditor::setView(int v)
 SzEditor::~SzEditor() { proc.rememberView(); }
 void SzEditor::resized()
 {
+    help.place(0.615f, 0.021f, 0.016f);
     float s = (float)getWidth() / (float)sz_ui::Panel::W;
     auto a = viewArea(proc.view.load());
     int barH = (int)std::lround(sz_ui::Bar::H * s);
