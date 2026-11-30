@@ -50,7 +50,37 @@ SzProcessor::SzProcessor()
         view.store(xml ? juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", 0)) : 0);
     }
     loadUserPresets();
+    setupRemote();
 }
+
+/* the phone remote: the filter, both envelopes, the mix, the arpeggiator, portamento, ALL OFF and the programs (< >) */
+void SzProcessor::setupRemote()
+{
+    using K = swtd::remote::Kind;
+    for (auto [p, label] : {std::pair{(int)P_CUTOFF, "Cutoff"}, {(int)P_RES, "Resonance"}, {(int)P_F_ENV, "Env Amount"}, {(int)P_F_KEY, "Keytrack"},
+                            {(int)P_F_MOD, "Mod Amount"}, {(int)P_PM_AMT, "Pitch Mod"}})
+        remote.addParam(paramId(p), label, "FILTER");
+    for (auto [p, label] : {std::pair{(int)P_E1_A, "E1 Attack"}, {(int)P_E1_D, "E1 Decay"}, {(int)P_E1_S, "E1 Sustain"}, {(int)P_E1_R, "E1 Release"},
+                            {(int)P_E2_A, "E2 Attack"}, {(int)P_E2_D, "E2 Decay"}, {(int)P_E2_S, "E2 Sustain"}, {(int)P_E2_R, "E2 Release"}})
+        remote.addParam(paramId(p), label, "ENVELOPES");
+    for (auto [p, label] : {std::pair{(int)P_MX_O1, "Osc 1"}, {(int)P_MX_O2, "Osc 2"}, {(int)P_MX_O3, "Osc 3"}, {(int)P_MX_NOISE, "Noise"},
+                            {(int)P_VOLUME, "Volume"}})
+        remote.addParam(paramId(p), label, "MIX", K::fader);
+    remote.addParam(paramId(P_AR_ACTIVE), "Arp", "PERFORM", K::toggle);
+    remote.addParam(paramId(P_AR_TEMPO), "Arp Tempo", "PERFORM");
+    remote.addParam(paramId(P_AR_RANGE), "Arp Range", "PERFORM");
+    remote.addParam(paramId(P_PORTA), "Portamento", "PERFORM");
+    remote.addParam(paramId(P_L1_SPEED), "LFO 1 Speed", "PERFORM");
+    remote.addAction("alloff", "All Off", "PERFORM", [this] { panicRequest = 1; }, K::pad);
+    remote.setPresetHooks([this](int d) {
+                              const int n = getNumPrograms();
+                              if (n > 0)
+                                  setCurrentProgram((juce::jlimit(0, n - 1, program) + d + n) % n);
+                          },
+                          [this] { return getProgramName(program); });
+    remote.start();
+}
+
 
 /* the view and its sizes last used, in Documents/SCHULTZ/settings.xml (beside the presets) */
 static juce::File settingsFile()

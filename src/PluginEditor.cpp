@@ -379,6 +379,10 @@ void Panel::buildPalette()
 Panel::Panel(SzProcessor &p) : proc(p)
 {
     setSize(W, H);
+    /* PHONE: the phone remote's QR code, on the rack right of the encoders */
+    phone = proc.remote.makeButton(juce::Colour(0xffe0e0dc), juce::Colour(0xff26272a));
+    phone->setBounds(1806, 286, 110, 30);
+    addAndMakeVisible(*phone);
     for (int c = 0; c < 6; c++) {
         enc[c] = std::make_unique<Encoder>(*this, c);
         addAndMakeVisible(*enc[c]);

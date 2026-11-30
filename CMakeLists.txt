@@ -68,7 +68,7 @@ juce_add_binary_data(SZData SOURCES
     res/swtdr34mz-tag.png)
 
 target_sources(Schultz PRIVATE
-    src/PluginProcessor.cpp
+    swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp
     src/PluginEditor.cpp
     src/Art.cpp
     dsp/schultz.c
@@ -77,7 +77,7 @@ target_sources(Schultz PRIVATE
     dsp/presets.c
     dsp/sysex.c)
 
-target_include_directories(Schultz PRIVATE dsp src)
+target_include_directories(Schultz PRIVATE dsp src swtd-remote)
 
 target_compile_definitions(Schultz PUBLIC
     JUCE_WEB_BROWSER=0
