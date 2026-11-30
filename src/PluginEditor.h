@@ -136,6 +136,7 @@ struct Hit { juce::Rectangle<float> main, alt; int row, col; };
 class Panel : public juce::Component, public juce::TooltipClient, private juce::Timer
 {
 public:
+    std::unique_ptr<juce::Component> phone;   /* PHONE: the phone remote's QR code */
     explicit Panel(SzProcessor &p);
     ~Panel() override;
     void paint(juce::Graphics &) override;
