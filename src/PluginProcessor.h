@@ -30,25 +30,35 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 10.0; }
 
-    int getNumPrograms() override { return SZ_NPRESETS + (int)userPresets.size(); }
-    int getCurrentProgram() override { return program; }
-    void setCurrentProgram(int index) override;
-    const juce::String getProgramName(int index) override;
+    /* the host's program list is the factory sounds only - it never changes size (a host keeps the count it saw at
+       load: a longer list after an import made new sounds jump back to the last old one) */
+    int getNumPrograms() override { return SZ_NPRESETS; }
+    int getCurrentProgram() override { return hostProgram; }
+    void setCurrentProgram(int index) override { if (index >= 0 && index < SZ_NPRESETS) loadSound(index); }
+    const juce::String getProgramName(int index) override { return index >= 0 && index < SZ_NPRESETS ? juce::String(SZ_PRESETS[index].name) : juce::String(); }
+
+    /* every sound: the factory ones, then the user's own (USER), then each bank (a folder in Presets) */
+    int numSounds() const { return SZ_NPRESETS + (int)userPresets.size(); }
+    int currentSound() const { return sound; }
+    void loadSound(int index);
+    juce::String soundName(int index) const;
+    juce::String soundGroup(int index) const;   /* the factory category, USER or the bank's name */
     void changeProgramName(int, const juce::String &) override {}
 
     void getStateInformation(juce::MemoryBlock &destData) override;
     void setStateInformation(const void *data, int sizeInBytes) override;
 
     /* the user's own sounds (SAVE): files in Documents/SCHULTZ/Presets, after the factory ones */
-    struct UserPreset { juce::String name; std::vector<float> v; };
+    struct UserPreset { juce::String name, bank; std::vector<float> v; };
     std::vector<UserPreset> userPresets;
     static juce::File presetFolder();
     void loadUserPresets();
     int savePreset(const juce::String &name);
-    int savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload = true);
+    int savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload = true, const juce::String &bank = {});
 
     /* the hardware's sounds: SysEx (.syx) or MIDI files (.mid) with program dumps, in; the sound as a .syx, out.
-       One sound is loaded to be played (Store keeps it); several become user presets named after the file */
+       One sound is loaded to be played (Store keeps it); several become a bank: a folder of their own in Presets,
+       named after the file (loading the same file again replaces it) */
     juce::String importDumps(const juce::File &f);
     bool exportSysex(const juce::File &f);
     void applyValues(const std::vector<float> &v);
@@ -82,7 +92,7 @@ private:
     std::vector<juce::RangedAudioParameter *> params;
     std::vector<std::atomic<float> *> raw;
     float sent[SZ_NPARAM];
-    int program = 0;
+    int sound = 0, hostProgram = 0;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void handleMidi(const juce::MidiMessage &m);
     void handleAsyncUpdate() override;

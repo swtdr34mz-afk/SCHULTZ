@@ -52,7 +52,8 @@ bearbeiten die gewählte Zeile.
   Fader zeigen immer dieselben Werte.
 - **Die Leiste oben:** ◀ ▶ Programm zurück / vor, Klick auf den Namen: alle Programme als Liste, **STORE** speichert
   den Sound, **LOAD .SYX / .MID** lädt Sounds der Hardware (Program Dumps als SysEx- oder MIDI-Datei: ein Sound wird
-  sofort gespielt, mehrere werden zu USER-Presets mit dem Dateinamen), **SAVE AS .SYX** schreibt den Sound als Program
+  sofort gespielt, mehrere werden zu einer Bank: ein eigener Ordner in `Dokumente/SCHULTZ/Presets` und eine eigene
+  Gruppe in der Liste; jeder Ordner dort ist eine Bank, die eigenen Sounds bleiben unter USER), **SAVE AS .SYX** schreibt den Sound als Program
   Dump (für die Hardware oder zum Teilen). Program Dumps, die per MIDI ankommen, werden ebenfalls gespielt.
 - **Ansicht:** **FULL** (Front und Fader), **RACK** (nur die Front wie an der Hardware) oder **FADERS** (nur die
   Fader – dann darf das Fenster größer sein). Jede Ansicht merkt sich ihre eigene Größe.
