@@ -397,11 +397,11 @@ Panel::Panel(SzProcessor &p) : proc(p)
     shiftKey.setBounds(876, 267, 58, 58);
     store.onPress = [this] {
         if (shift) { shift = false; storeDialog(); return; }
-        int n = proc.getNumPrograms();
-        proc.setCurrentProgram((proc.getCurrentProgram() + n - 1) % n);
+        int n = proc.numSounds();
+        proc.loadSound((proc.currentSound() + n - 1) % n);
         lastTouched = -1; repaint();
     };
-    compare.onPress = [this] { proc.setCurrentProgram((proc.getCurrentProgram() + 1) % proc.getNumPrograms()); lastTouched = -1; repaint(); };
+    compare.onPress = [this] { proc.loadSound((proc.currentSound() + 1) % proc.numSounds()); lastTouched = -1; repaint(); };
     mode.onPress = [this] { row = shift ? (row + 5) % 6 : (row + 1) % 6; repaint(); };
     shiftKey.onPress = [this] { shift = !shift; repaint(); };
     addAndMakeVisible(display);
@@ -410,7 +410,7 @@ Panel::Panel(SzProcessor &p) : proc(p)
     tag = juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
     layout();
     buildPalette();
-    shownProgram = proc.getCurrentProgram();
+    shownProgram = proc.currentSound();
     startTimerHz(30);
 }
 Panel::~Panel() = default;
@@ -456,7 +456,7 @@ juce::String Panel::ledText() const
         sz_value_led(lastTouched, proc.value(lastTouched), t, (int)sizeof t);
         return t;
     }
-    int n = proc.getCurrentProgram() + 1;                    /* the program: P.07, E.07 once edited */
+    int n = proc.currentSound() + 1;                    /* the program: P.07, E.07 once edited */
     return juce::String(edited ? "E." : "P.") + (n < 100 ? juce::String(n).paddedLeft('0', 2) : juce::String(n % 100).paddedLeft('0', 2));
 }
 
@@ -471,7 +471,7 @@ void Panel::hostMenu(int p)
 void Panel::storeDialog()
 {
     auto *w = new juce::AlertWindow("STORE", "A name for this sound:", juce::MessageBoxIconType::NoIcon, this);
-    w->addTextEditor("name", proc.getProgramName(proc.getCurrentProgram()));
+    w->addTextEditor("name", proc.soundName(proc.currentSound()));
     w->addButton("STORE", 1, juce::KeyPress(juce::KeyPress::returnKey));
     w->addButton("CANCEL", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     w->enterModalState(true, juce::ModalCallbackFunction::create([this, w](int r) {
@@ -490,14 +490,20 @@ void Panel::programMenu(juce::Component *target)
     juce::String cat;
     juce::PopupMenu sub;
     auto flush = [&] { if (sub.getNumItems() > 0) m.addSubMenu(cat, sub); sub = juce::PopupMenu(); };
-    for (int i = 0; i < proc.getNumPrograms(); i++) {
-        juce::String c = i < SZ_NPRESETS ? juce::String(SZ_PRESETS[i].category) : juce::String("USER");
-        if (c != cat) { flush(); cat = c; }
-        sub.addItem(i + 1, juce::String(i + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(i), true, i == proc.getCurrentProgram());
+    int inGroup = 0;
+    for (int i = 0; i < proc.numSounds(); i++) {
+        juce::String c = proc.soundGroup(i);
+        if (c != cat) {
+            flush(); cat = c; inGroup = 0;
+            if (i == SZ_NPRESETS) m.addSectionHeader("YOUR SOUNDS AND BANKS");   /* (after the factory ones) */
+        }
+        inGroup++;
+        int shownNo = i < SZ_NPRESETS ? i + 1 : inGroup;   /* (a bank counts from 01, as on the hardware) */
+        sub.addItem(i + 1, juce::String(shownNo).paddedLeft('0', 2) + "  " + proc.soundName(i), true, i == proc.currentSound());
     }
     flush();
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target ? target : (juce::Component *)&display), [this](int r) {
-        if (r > 0) { proc.setCurrentProgram(r - 1); lastTouched = -1; repaint(); }
+        if (r > 0) { proc.loadSound(r - 1); lastTouched = -1; repaint(); }
     });
 }
 
@@ -606,7 +612,7 @@ void Panel::turn(int col, int steps)
 void Panel::timerCallback()
 {
     blink++;
-    if (proc.getCurrentProgram() != shownProgram) { shownProgram = proc.getCurrentProgram(); edited = false; }
+    if (proc.currentSound() != shownProgram) { shownProgram = proc.currentSound(); edited = false; }
     if (proc.soundArrived.load() != lastArrived) { lastArrived = proc.soundArrived.load(); edited = true; lastTouched = -1; }
     int m = proc.midiSeen.load();
     if (m != lastMidi) { lastMidi = m; midiAt = now(); }
@@ -927,8 +933,8 @@ juce::String Bar::text(int b) const
 }
 void Bar::timerCallback()
 {
-    int n = proc.getCurrentProgram();
-    auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(n) + (panel.edited ? "  (edited)" : "");
+    int n = proc.currentSound();
+    auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.soundName(n) + (panel.edited ? "  (edited)" : "");
     if (t != shown) { shown = t; repaint(); }
 }
 void Bar::paint(juce::Graphics &g)
@@ -969,11 +975,11 @@ void Bar::mouseDown(const juce::MouseEvent &e)
 {
     int b = -1;
     for (int i = 0; i < NB; i++) if (box(i).contains(e.position)) b = i;
-    int n = proc.getNumPrograms();
+    int n = proc.numSounds();
     auto folder = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ");
     switch (b) {
-    case B_PREV: proc.setCurrentProgram((proc.getCurrentProgram() + n - 1) % n); break;
-    case B_NEXT: proc.setCurrentProgram((proc.getCurrentProgram() + 1) % n); break;
+    case B_PREV: proc.loadSound((proc.currentSound() + n - 1) % n); break;
+    case B_NEXT: proc.loadSound((proc.currentSound() + 1) % n); break;
     case B_PROG: panel.programMenu(this); break;
     case B_STORE: panel.storeDialog(); break;
     case B_IMPORT:
@@ -986,7 +992,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
         });
         break;
     case B_EXPORT: {
-        auto name = juce::File::createLegalFileName(proc.getProgramName(proc.getCurrentProgram()).trim());
+        auto name = juce::File::createLegalFileName(proc.soundName(proc.currentSound()).trim());
         chooser = std::make_unique<juce::FileChooser>("Save the sound as SysEx", folder.getChildFile((name.isEmpty() ? "SCHULTZ" : name) + ".syx"), "*.syx");
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser &fc) {
             auto f = fc.getResult();

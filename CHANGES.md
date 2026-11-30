@@ -4,6 +4,11 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.3.1
+- Banks in their own folders: a loaded .syx / .mid with several sounds becomes a bank - a folder of its own in Documents/SCHULTZ/Presets, its own group in the sound list (counted 01, 02 ... as on the hardware). Your own sounds stay under USER. Loading the same file again replaces the bank instead of doubling it. Any folder you make in Presets shows up as a bank too.
+- Fixed: after loading more sounds, the new ones could not be picked until the plugin was opened again (it jumped back). The DAW's program list now holds the factory sounds only and never changes size; your sounds and banks are in SCHULTZ's own list.
+- A project remembers its sound by name, so it finds it again even after banks were added.
+
 ## 0.3.0
 New: TOOLTIPS. Hold the mouse over any knob, fader or button: its name and one line on what it does (the same words as in the new manual). New: the ? button: it opens the manual, and switches the tooltips off and on again (for all swtdr34mz plugins at once).
 
