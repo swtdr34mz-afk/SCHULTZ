@@ -36,6 +36,8 @@ bearbeiten die gewählte Zeile.
   Anzeige: alle Programme als Liste.
 - **Direkt:** Klick auf einen gedruckten Parameter wählt ihn, Ziehen ändert ihn (Shift: fein), Doppelklick setzt ihn
   zurück. **Rechtsklick** auf einen Regler oder Parameter: das Menü der DAW (MIDI Learn, Automation …).
+
+- **Tooltips:** mit der Maus über einem Regler stehen bleiben: sein Name und eine Zeile, was er tut. Das **?** öffnet das Handbuch und schaltet die Tooltips aus und wieder an (für alle swtdr34mz-Plugins).
 - **MOD:** SELECT wählt eine der vier Mod-Einheiten, SOURCE / AMOUNT / DESTINATION gehören zu ihr. Die Nummern der
   Quellen und Ziele stehen im orangen Oval.
 - **ARP:** ACTIVE OFF / ON / HOLD, RANGE 1–10 Oktaven, TEMPO 48–300 oder `MId` (Tempo der DAW), CLOCK Notenwerte und

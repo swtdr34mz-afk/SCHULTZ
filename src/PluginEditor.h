@@ -11,6 +11,7 @@
  * menu for it (MIDI Learn). Store/Compare step through the programs, Shift + Store saves; a click on the display lists
  * them. Drawn at 2000 x 362 and scaled to the window. */
 #pragma once
+#include "TipsText.h"
 #include "PluginProcessor.h"
 
 juce::String szValueText(int i, float v);
@@ -234,7 +235,9 @@ private:
     sz_ui::Panel panel;
     juce::Component holder;                     /* (the part of the front the view shows) */
     sz_ui::Bar bar{ proc, panel };
-    juce::TooltipWindow tips{ this, 600 };
     bool ready = false;
+    /* tooltips (the control under the mouse: its name and the manual's line) and the ? button (SwtdHelp.h) */
+    swtd::Tips tips { this, "schultz", kTips };
+    swtd::HelpButton help { "schultz" };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SzEditor)
 };
