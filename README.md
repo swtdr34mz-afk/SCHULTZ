@@ -1,7 +1,7 @@
 # SCHULTZ
 
-A mono analogue-modelling synthesizer by **swtdr34mz**, after a German 2U rack mono synth of 1996, its front and its
-parameters as that instrument has them: three oscillators (pulse with PW, saw, triangle; cross modulation and sync),
+A mono analogue-modelling synthesizer by **swtdr34mz**, in the spirit of a German rack mono synth of 1996 - its
+front now a 1990s car radio of its own (a backlit LCD, preset keys, a big DATA knob). Its parameters: three oscillators (pulse with PW, saw, triangle; cross modulation and sync),
 a mixer that overdrives the filter, one self-oscillating 24 dB ladder, two envelopes with four trigger modes, two LFOs,
 pitch and cutoff modulation, four mod units (16 sources x 16 destinations), portamento and an arpeggiator with 16
 rhythms. Added: a PARA mode (up to 8 keys through the one filter).
@@ -26,26 +26,23 @@ VST3 for Windows, VST3 / AU for the Mac, VST3 / LV2 for Linux.
 
 ## Bedienung
 
-Wie an der Hardware: Die Parameter liegen in einer Matrix aus sechs Zeilen; die sechs Endlos-Regler darunter
-bearbeiten die gewählte Zeile.
+Wie ein Autoradio der 90er: Das LCD zeigt eine Zeile mit sechs Parametern, die Tasten 1–6 darunter wählen einen davon,
+der große **DATA**-Knopf dreht ihn.
 
-- **Zeile wählen:** MODE drücken (Shift + MODE: eine Zeile zurück) oder auf die Zeile bzw. ihre LED klicken.
-- **SHIFT:** die Regler bearbeiten die orange gedruckten Parameter (die LED der Zeile blinkt). In der ENV-Zeile
-  schaltet SHIFT auf ENV 2.
-- **Anzeige:** zeigt beim Drehen den Wert, sonst das Programm (`P.07`, nach einer Änderung `E.07`). Klick auf die
-  Anzeige: alle Programme als Liste.
-- **Direkt:** Klick auf einen gedruckten Parameter wählt ihn, Ziehen ändert ihn (Shift: fein), Doppelklick setzt ihn
-  zurück. **Rechtsklick** auf einen Regler oder Parameter: das Menü der DAW (MIDI Learn, Automation …).
-
+- **BAND** (oder Klick auf BAND im LCD) wählt die Zeile: OSC, LFO/MIX, ENV 1/2, MOD, ARP/GLB, VCF/VCA (F + BAND: zurück).
+- **1–6** wählen die Spalte, **DATA** ändert sie. **F** gibt jeder Spalte ihren zweiten Parameter (in ENV 1/2: ENV 2).
+- **Im LCD direkt:** Klick auf eine Spalte wählt sie, Ziehen ändert sie (Shift: fein), Mausrad, Doppelklick setzt sie
+  zurück. **Rechtsklick** auf den DATA-Knopf oder eine Spalte: das Menü der DAW (MIDI Learn, Automation …).
+- **Anzeige:** oben die Symbole (MIDI, F, EDIT, ARP, PARA) und ein Spektrum des Klangs, rechts BAND und die Programmnummer
+  (`P04`, nach einer Änderung `E04`), in der Mitte der Name als Punktmatrix – beim Drehen der Parameter mit seinem Wert.
+- **SEEK ◀◀ / ▶▶:** Programm zurück / vor. **DISP** (oder Klick auf den Namen): alle Programme. **MEMO:** speichern
+  (`Dokumente/SCHULTZ/Presets`, eine `.schultz` je Sound).
 - **Tooltips:** mit der Maus über einem Regler stehen bleiben: sein Name und eine Zeile, was er tut. Das **?** öffnet das Handbuch und schaltet die Tooltips aus und wieder an (für alle swtdr34mz-Plugins).
-- **MOD:** SELECT wählt eine der vier Mod-Einheiten, SOURCE / AMOUNT / DESTINATION gehören zu ihr. Die Nummern der
-  Quellen und Ziele stehen im orangen Oval.
+- **MOD:** MOD UNIT wählt eine der vier Mod-Einheiten, SOURCE / AMOUNT / DESTINATION gehören zu ihr (im LCD M1–M4).
 - **ARP:** ACTIVE OFF / ON / HOLD, RANGE 1–10 Oktaven, TEMPO 48–300 oder `MId` (Tempo der DAW), CLOCK Notenwerte und
   die Rhythmen r1–r16, MODE UP / DOWN / ALT / RANDOM und ASSIGN (in Spielreihenfolge).
 - **GLB:** MASTERTUNE, CONTROL X (die CC-Nummer der Quelle 15), VOICES MONO / PARA, QUALITY (Oversampling).
 - **MIDI CC 74** verschiebt den Cutoff um die Reglerstellung herum (64 = genau die Stellung); der Regler bleibt frei.
-- **▼ Store / ▲ Compare:** Programm zurück / vor. **Shift + Store** speichert den Sound unter einem Namen
-  (`Dokumente/SCHULTZ/Presets`, eine `.schultz` je Sound).
 - **Die Fader-Sektion unten** (wie bei JD-NEIN): jeder Parameter direkt, ohne Menü – Fader für Werte (ziehen, Shift:
   fein, Doppelklick: Grundwert, Mausrad), LED-Listen für wenige Auswahlwerte (anklicken), rote Anzeigefenster für
   lange Listen wie Quellen, Ziele und Clock (Klick: Liste, Mausrad: weiter). Rechtsklick: das Menü der DAW. Front und
@@ -55,7 +52,7 @@ bearbeiten die gewählte Zeile.
   sofort gespielt, mehrere werden zu einer Bank: ein eigener Ordner in `Dokumente/SCHULTZ/Presets` und eine eigene
   Gruppe in der Liste; jeder Ordner dort ist eine Bank, die eigenen Sounds bleiben unter USER), **SAVE AS .SYX** schreibt den Sound als Program
   Dump (für die Hardware oder zum Teilen). Program Dumps, die per MIDI ankommen, werden ebenfalls gespielt.
-- **Ansicht:** **FULL** (Front und Fader), **RACK** (nur die Front wie an der Hardware) oder **FADERS** (nur die
+- **Ansicht:** **FULL** (Front und Fader), **RACK** (nur die Radio-Front) oder **FADERS** (nur die
   Fader – dann darf das Fenster größer sein). Jede Ansicht merkt sich ihre eigene Größe.
 - **Fenstergröße:** **A- / A+** in der Leiste oder an der Ecke ziehen (40–200 %); sie wird mit dem Projekt gespeichert.
 
@@ -73,7 +70,7 @@ License: MPL-2.0.
 
 ## Phone remote
 
-**PHONE** (on the rack, right of the encoders): switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets the filter, both envelopes, the mix as faders, the arpeggiator, portamento, LFO 1, ALL OFF and the programs (< >).
+**PHONE** (on the front, bottom right): switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets the filter, both envelopes, the mix as faders, the arpeggiator, portamento, LFO 1, ALL OFF and the programs (< >).
 Nothing to install; *New link* makes old codes stop working. Windows may ask once about network access: allow it for
 private networks.
 **EDIT** on the phone makes it your own page: hide controls, add any other control of the plugin, move and rename them, pick knob / fader / list and make your own tabs (saved on this computer; **DEFAULT** brings the original back).

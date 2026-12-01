@@ -1,15 +1,14 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
-/* SCHULTZ's front: a 2U rack front in dark slate, as the hardware it follows has it. Left the modulation table in its
- * orange oval around the 3-digit LED display, the SCHULTZ logo, the scroll keys (Store, Compare); in the middle the
- * Mode and Shift keys; right the parameter matrix, six rows with an LED each, and under its six columns six endless
- * encoders (the first one red, as on the photos).
+/* SCHULTZ's front: a 1990s car radio's faceplate, wide. Left the big DATA knob, in the middle the backlit LCD (the row's
+ * name as a band, the program as a big number, the sound's name in dot matrix, the row's six parameters with their
+ * values and bars), under it the six preset keys; right the brand, SEEK, DISP, MEMO, BAND and F.
  *
- * Playing it as the hardware: Mode (or a click on a row) picks the row, the encoders edit that row's six parameters,
- * Shift the orange ones (the row's LED flashes); the display shows the value, otherwise the program. A click on a
- * printed parameter picks it too, and dragging it edits it; a right-click on an encoder or a parameter opens the DAW's
- * menu for it (MIDI Learn). Store/Compare step through the programs, Shift + Store saves; a click on the display lists
- * them. Drawn at 2000 x 362 and scaled to the window. */
+ * Playing it: BAND (or a click on the band in the LCD) picks the row - OSC, LFO/MIX, ENV 1/2, MOD, ARP/GLB, VCF/VCA;
+ * the preset keys 1-6 (or a click on a column in the LCD) pick one of its six parameters; the DATA knob turns it. F
+ * gives each column its second parameter (in the ENV row: ENV 2). A drag on a column in the LCD changes it too, a
+ * double-click sets it back, a right-click opens the DAW's menu (MIDI Learn). SEEK steps through the programs, MEMO
+ * saves, DISP (or a click on the name) lists them. Drawn at 2000 x 362 and scaled to the window. */
 #pragma once
 #include "TipsText.h"
 #include "PluginProcessor.h"
@@ -37,7 +36,7 @@ class Panel;
 class Encoder : public juce::Component, public juce::TooltipClient
 {
 public:
-    Encoder(Panel &p, int column) : panel(p), col(column) {}
+    Encoder(Panel &p, int column) : panel(p), col(column) {}   /* column -1: the DATA knob (the chosen column) */
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
@@ -51,6 +50,7 @@ private:
     int col, dragParam = -1;
     float acc = 0.0f, lastY = 0.0f;
     bool menu = false;
+    int column() const;
 };
 
 /* a rubber key (drawn by the panel); this takes the clicks and shows it pressed */
@@ -66,14 +66,25 @@ private:
     bool down = false;
 };
 
-class Display : public juce::Component, public juce::SettableTooltipClient
+/* the LCD: everything on it is drawn here; a click on the band steps the row, on the name lists the programs, on a
+   column picks it (a drag changes it, a double-click resets it, a right-click opens the DAW's menu) */
+class Display : public juce::Component, public juce::TooltipClient
 {
 public:
     explicit Display(Panel &p) : panel(p) {}
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
+    void mouseDrag(const juce::MouseEvent &) override;
+    void mouseUp(const juce::MouseEvent &) override;
+    void mouseDoubleClick(const juce::MouseEvent &) override;
+    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
+    juce::String getTooltip() override;
+    static constexpr float CW = 1060.0f / 6.0f;          /* a column's width */
+    int columnAt(juce::Point<float> p) const;            /* -1: not on the columns */
 private:
     Panel &panel;
+    int dragParam = -1;
+    float acc = 0, lastY = 0;
 };
 
 /* ------------------------------------------------------------------- the palette (below the front, as on JD-NEIN) --- */
@@ -131,9 +142,6 @@ public:
 
 struct Section { juce::String title; juce::Rectangle<float> r; juce::Colour c; };
 
-/* a printed parameter in the matrix: where its main and its orange part sit */
-struct Hit { juce::Rectangle<float> main, alt; int row, col; };
-
 class Panel : public juce::Component, public juce::TooltipClient, private juce::Timer
 {
 public:
@@ -165,7 +173,11 @@ public:
     void hostMenu(int param);
     void storeDialog();
     void programMenu(juce::Component *target = nullptr);
-    static juce::Colour orange() { return juce::Colour(0xfff0a22a); }
+    static juce::Colour orange() { return juce::Colour(0xff5ce8d4); }   /* (the accent: the LCD's backlight) */
+    static juce::Colour lcd() { return juce::Colour(0xff6ff5dc); }
+    int col = 0;                           /* the column the DATA knob edits (the preset keys 1-6) */
+    juce::String lcdName(int r, int c, bool alt) const;   /* a column's name on the LCD */
+    float spec[16] = {};                   /* the LCD's spectrum bars (the sound's output) */
     /* the panel's clock (ms): the system's; a film sets its own, so the display and the LEDs run in its time */
     std::function<juce::uint32()> clock;
     juce::uint32 now() const { return clock ? clock() : juce::Time::getMillisecondCounter(); }
@@ -173,19 +185,17 @@ public:
     void tick() { timerCallback(); }
     /* where a control sits (for a film's camera and its hand): the palette's control for a parameter, an encoder */
     juce::Component *paletteControl(int param) const;
-    juce::Component *encoder(int col) const { return enc[col].get(); }
+    juce::Component *encoder(int) const { return knob.get(); }
     juce::Component *displayComponent() { return &display; }
 private:
     void timerCallback() override;
-    void layout();
-    const Hit *hitAt(juce::Point<float> p, bool &alt) const;
-    std::vector<Hit> hits;
     void buildPalette();
     std::vector<std::unique_ptr<juce::Component>> pal;
     std::vector<Section> sections;
     juce::Image palCoat, palGrime;
-    std::unique_ptr<Encoder> enc[6];
-    Key store, compare, mode, shiftKey;
+    std::unique_ptr<Encoder> knob;
+    Key store, compare, mode, shiftKey, memo, disp;   /* (SEEK down, SEEK up, BAND, F, MEMO, DISP) */
+    Key preset[6];
     Display display{ *this };
     juce::Image front, grimeImg, tag;
     int dragParam = -1;

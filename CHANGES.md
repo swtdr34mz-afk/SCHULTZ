@@ -4,6 +4,13 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.5.0
+New look: SCHULTZ's front is now a 1990s car radio of its own - a wide backlit LCD, six preset keys, a big DATA knob.
+- The LCD shows the row (BAND), the program number, the sound's name in dot matrix (long names scroll like RDS text), the row's six parameters with their values and bars, status icons and a little spectrum of the sound.
+- Keys 1-6 pick a parameter, the DATA knob turns it; BAND picks the row (OSC, LFO/MIX, ENV 1/2, MOD, ARP/GLB, VCF/VCA), F the second parameter of each column. SEEK steps through the programs, DISP lists them, MEMO saves.
+- In the LCD directly: click a column, drag it, wheel, double-click to reset; right-click (and on the knob) opens the DAW's menu for MIDI Learn.
+- The fader section in the new colours. The sound, the presets and your projects are unchanged.
+
 ## 0.4.1
 - Fixed: clicks when you play new keys while the last ones are still sounding (in their release or held). With the envelope trigger SINGLE 1 or RETRIG 1 the envelopes start from zero - they jumped there at once; now they glide down in about 2 ms first. Most audible in PARA chords (PARA STRINGS), NOISE SWEEP and DRONE. Thanks to Whatever Was I Thinking for the recordings.
 

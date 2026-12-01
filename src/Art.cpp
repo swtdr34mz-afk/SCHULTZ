@@ -523,4 +523,221 @@ void stripe(juce::Graphics &g, juce::Rectangle<float> r, Colour c, juce::uint32 
     }
 }
 
+
+/* ------------------------------------------------------------------------- the car-radio front --- */
+Image radioFace(int w, int h)
+{
+    /* the dash's opening (near black), the faceplate in it: moulded black plastic with a fine spark-eroded texture,
+       its edges rounded off, lit from the top left; the lamp's reflection to the upper right, broken up by the texture */
+    Image img(Image::RGB, (int)((float)w * SCALE), (int)((float)h * SCALE), false);
+    const float FX0 = 14, FY0 = 12, FX1 = (float)w - 14, FY1 = (float)h - 12, RAD = 26;
+    {
+        Image::BitmapData bd(img, Image::BitmapData::writeOnly);
+        Rng rng(0x90CA4u);
+        const int W = img.getWidth(), H = img.getHeight();
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                float px = (float)x / SCALE, py = (float)y / SCALE;
+                float u = px / (float)w, v = py / (float)h;
+                /* inside the faceplate's rounded outline? (and how far from its edge, for the rounded-off rim) */
+                float dx = std::max({ FX0 + RAD - px, 0.0f, px - (FX1 - RAD) }), dy = std::max({ FY0 + RAD - py, 0.0f, py - (FY1 - RAD) });
+                float out = std::sqrt(dx * dx + dy * dy) - RAD;           /* < 0 inside */
+                float b;
+                if (out > 0) {                                             /* the dash: dull, darker, a soft shadow below the face */
+                    b = 13.0f + 3.0f * (vnoise(u * 30, v * 6, 5) - 0.5f) + rng.bi() * 1.5f;
+                    if (py > FY1 - 4) b -= 6.0f * std::exp(-out / 6.0f);
+                } else {
+                    float e = -out;                                        /* depth into the face from its edge */
+                    b = 30.0f - 6.0f * v - 3.0f * u;
+                    float tex = vnoise(px * 0.9f, py * 0.9f, 11) - 0.5f;   /* the spark-eroded grain */
+                    b += tex * 5.0f + rng.bi() * 2.2f;
+                    float lx = (u - 0.80f) / 0.11f, ly = (v - 0.20f) / 0.35f;
+                    float lamp = std::exp(-(lx * lx + ly * ly));
+                    float patch = juce::jlimit(0.0f, 1.0f, (vnoise(px * 0.08f, py * 0.12f, 3) - 0.40f) * 2.6f);
+                    b += lamp * (6.0f + 22.0f * patch) * (0.6f + 0.8f * std::max(0.0f, tex + 0.3f));
+                    if (e < 7.0f) {                                        /* the rounded rim: lit where it faces up-left */
+                        float t = 1.0f - e / 7.0f;
+                        float nx = dx > 0 ? (px < (float)w * 0.5f ? -1.0f : 1.0f) : 0.0f, ny = dy > 0 ? (py < (float)h * 0.5f ? -1.0f : 1.0f) : 0.0f;
+                        if (dx == 0 && dy == 0) { nx = 0; ny = 0; }
+                        float lit = -(nx * 0.45f + ny * 0.9f);
+                        b += t * t * (lit * 34.0f - 6.0f);
+                    }
+                }
+                bd.setPixelColour(x, y, Colour(clamp8(b * 0.97f), clamp8(b), clamp8(b * 1.06f + 1.0f)));
+            }
+    }
+    juce::Graphics g(img);
+    g.addTransform(juce::AffineTransform::scale(SCALE));
+    /* the parting line of the mould, a hair inside the rim */
+    g.setColour(Colour(0x18ffffff));
+    g.drawRoundedRectangle(FX0 + 9, FY0 + 9, FX1 - FX0 - 18, FY1 - FY0 - 18, RAD - 9, 0.7f);
+    /* worn spots: where thumbs rest beside the knob and under the buttons, the texture polished a little */
+    Rng r(0xBEEFu);
+    for (int i = 0; i < 40; i++) {
+        float x = (r.next() < 0.5f ? 60.0f + r.next() * 260.0f : 340.0f + r.next() * 1600.0f), y = 255.0f + r.next() * 80.0f;
+        float s = 2.0f + r.next() * 7.0f;
+        g.setColour(Colour(0xffffffff).withAlpha(0.012f + 0.02f * r.next()));
+        g.fillEllipse(x - s, y - s * 0.5f, 2 * s, s);
+    }
+    return img;
+}
+
+Image bigKnob(float d, juce::uint32 variant)
+{
+    long key = 7000000L + (long)std::lround(d * 10.0f) * 131L + (long)(variant % 997u);
+    auto &c = theCache();
+    if (auto it = c.find(key); it != c.end()) return it->second;
+    float size = d + 40.0f;
+    Image img(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
+    juce::Graphics g(img);
+    g.addTransform(juce::AffineTransform::scale(SCALE));
+    float cx = size * 0.5f, cy = size * 0.5f, R = d * 0.5f;
+    juce::Path disc; disc.addEllipse(cx - R, cy - R, d, d);
+    juce::DropShadow(Colour(0xd0000000), 16, { 6, 9 }).drawForPath(g, disc);
+    juce::DropShadow(Colour(0x90000000), 4, { 1, 3 }).drawForPath(g, disc);
+    /* the collar it sits in: a dark ring, a chrome-ish lip */
+    g.setColour(Colour(0xff060607)); g.fillEllipse(cx - R - 7, cy - R - 7, d + 14, d + 14);
+    juce::ColourGradient lip(Colour(0xff8c9096), cx - R, cy - R, Colour(0xff1a1b1d), cx + R, cy + R, false);
+    g.setGradientFill(lip); g.drawEllipse(cx - R - 5, cy - R - 5, d + 10, d + 10, 1.6f);
+    /* the rubber grip: knurled all round, the ribs catching the light at the top left */
+    juce::ColourGradient grip(Colour(0xff3a3b3e), cx - R, cy - R, Colour(0xff0d0d0e), cx + R, cy + R, false);
+    g.setGradientFill(grip); g.fillEllipse(cx - R, cy - R, d, d);
+    Rng rv(variant * 2654435761u + 5u);
+    const int RIBS = 72;
+    for (int i = 0; i < RIBS; i++) {
+        float a = 2 * PI * (float)i / (float)RIBS;
+        float ca = std::cos(a), sa = std::sin(a);
+        float lit = juce::jlimit(0.0f, 1.0f, -(ca * 0.55f + sa * 0.8f) * 0.5f + 0.5f);
+        g.setColour(Colour(0xffffffff).withAlpha(0.05f + 0.22f * lit * lit));
+        g.drawLine(cx + ca * (R - 13), cy + sa * (R - 13), cx + ca * (R - 1), cy + sa * (R - 1), 1.1f);
+        g.setColour(Colour(0xff000000).withAlpha(0.5f));
+        float a2 = a + PI / (float)RIBS;
+        g.drawLine(cx + std::cos(a2) * (R - 13), cy + std::sin(a2) * (R - 13), cx + std::cos(a2) * (R - 1), cy + std::sin(a2) * (R - 1), 0.9f);
+    }
+    /* the cap: spun aluminium, fine concentric rings, a cone of light across it */
+    float rc = R - 15;
+    juce::ColourGradient al(Colour(0xffc7cbd0), cx - rc, cy - rc, Colour(0xff55595e), cx + rc, cy + rc, false);
+    g.setGradientFill(al); g.fillEllipse(cx - rc, cy - rc, 2 * rc, 2 * rc);
+    for (float rr = 2.0f; rr < rc; rr += 0.9f) {
+        g.setColour((((int)(rr * 3.1f) & 1) ? Colour(0xffffffff) : Colour(0xff000000)).withAlpha(0.03f + 0.03f * rv.next()));
+        g.drawEllipse(cx - rr, cy - rr, 2 * rr, 2 * rr, 0.45f);
+    }
+    {   /* the spun metal's anisotropic sheen: two bright wedges across the light's direction */
+        juce::Graphics::ScopedSaveState ss(g);
+        juce::Path cap; cap.addEllipse(cx - rc, cy - rc, 2 * rc, 2 * rc);
+        g.reduceClipRegion(cap);
+        for (float base : { -2.35f, 0.79f }) {
+            juce::Path w;
+            w.startNewSubPath(cx, cy);
+            w.addCentredArc(cx, cy, rc, rc, 0, base - 0.22f, base + 0.22f, false);
+            w.closeSubPath();
+            g.setColour(Colour(0xffffffff).withAlpha(base < 0 ? 0.20f : 0.08f));
+            g.fillPath(w);
+        }
+    }
+    g.setColour(Colour(0xff17181a)); g.drawEllipse(cx - rc, cy - rc, 2 * rc, 2 * rc, 1.2f);
+    g.setColour(Colour(0x40ffffff)); g.drawEllipse(cx - rc + 1.2f, cy - rc + 1.2f, 2 * rc - 2.4f, 2 * rc - 2.4f, 0.6f);
+    /* a few fine scratches on the cap */
+    for (int i = 0, n = 3 + (int)(rv.next() * 4); i < n; i++) {
+        float a = rv.next() * 2 * PI, l = 6 + rv.next() * 18, x = cx + rv.bi() * rc * 0.6f, y = cy + rv.bi() * rc * 0.6f;
+        g.setColour(Colour(0xffffffff).withAlpha(0.10f + 0.12f * rv.next()));
+        g.drawLine(x, y, x + std::cos(a) * l, y + std::sin(a) * l, 0.35f);
+    }
+    c[key] = img;
+    return img;
+}
+
+Image radioButton(float w, float h, juce::uint32 variant)
+{
+    long key = 8000000L + (long)std::lround(w) * 4099L + (long)std::lround(h) * 31L + (long)(variant % 29u);
+    auto &c = theCache();
+    if (auto it = c.find(key); it != c.end()) return it->second;
+    Image img(Image::ARGB, (int)((w + 16) * SCALE), (int)((h + 16) * SCALE), true);
+    juce::Graphics g(img);
+    g.addTransform(juce::AffineTransform::scale(SCALE));
+    Rng rv(variant * 2246822519u + 3u);
+    juce::Rectangle<float> b(8, 8, w, h);
+    float rad = std::min(7.0f, h * 0.22f);
+    /* the slot in the face around it, then the button: hard glossy-ish black plastic, its top a touch convex */
+    g.setColour(Colour(0xff040405)); g.fillRoundedRectangle(b.expanded(2.5f), rad + 2.5f);
+    juce::Path p; p.addRoundedRectangle(b, rad);
+    juce::DropShadow(Colour(0xa0000000), 5, { 1, 3 }).drawForPath(g, p);
+    float k = 1.0f + rv.bi() * 0.06f;
+    juce::ColourGradient body(Colour(0xff3c3e42).withMultipliedBrightness(k), b.getX(), b.getY(), Colour(0xff121315), b.getX(), b.getBottom(), false);
+    g.setGradientFill(body); g.fillPath(p);
+    /* the top face, inset, and its sheen */
+    auto t = b.reduced(2.2f, 2.2f).withTrimmedBottom(1.5f);
+    juce::ColourGradient top(Colour(0xff2c2e31).withMultipliedBrightness(k), t.getX(), t.getY(), Colour(0xff17181a), t.getX(), t.getBottom(), false);
+    g.setGradientFill(top); g.fillRoundedRectangle(t, rad - 1.5f);
+    juce::ColourGradient sheen(Colour(0x2affffff), t.getX(), t.getY(), Colour(0x00ffffff), t.getX(), t.getY() + t.getHeight() * 0.5f, false);
+    g.setGradientFill(sheen); g.fillRoundedRectangle(t, rad - 1.5f);
+    g.setColour(Colour(0x40ffffff)); g.drawHorizontalLine((int)(b.getY() + 1), b.getX() + rad, b.getRight() - rad);
+    /* polish where the finger presses, a speck or two of dust in the corners */
+    float px = t.getCentreX() + rv.bi() * t.getWidth() * 0.15f, py = t.getCentreY() + rv.bi() * 3.0f;
+    juce::ColourGradient pol(Colour(0xffffffff).withAlpha(0.04f + 0.04f * rv.next()), px, py, Colour(0x00ffffff), px + t.getWidth() * 0.3f, py, true);
+    g.setGradientFill(pol); g.fillRoundedRectangle(t, rad - 1.5f);
+    for (int i = 0; i < 3; i++) {
+        float x = (rv.next() < 0.5f ? b.getX() + 1 + rv.next() * 3 : b.getRight() - 1 - rv.next() * 3), y = b.getBottom() - 1 - rv.next() * 3;
+        g.setColour(Colour(0xffb8b2a6).withAlpha(0.3f + 0.3f * rv.next()));
+        g.fillEllipse(x, y, 0.8f, 0.8f);
+    }
+    c[key] = img;
+    return img;
+}
+
+/* the 5 x 7 dot-matrix characters (as an LCD controller's ROM has them): seven rows, five bits each */
+static const juce::uint8 *glyph(juce::juce_wchar ch)
+{
+    static const struct { char c; juce::uint8 r[7]; } G[] = {
+        { ' ', { 0, 0, 0, 0, 0, 0, 0 } },
+        { '0', { 14, 17, 19, 21, 25, 17, 14 } }, { '1', { 4, 12, 4, 4, 4, 4, 14 } }, { '2', { 14, 17, 1, 2, 4, 8, 31 } },
+        { '3', { 31, 2, 4, 2, 1, 17, 14 } }, { '4', { 2, 6, 10, 18, 31, 2, 2 } }, { '5', { 31, 16, 30, 1, 1, 17, 14 } },
+        { '6', { 6, 8, 16, 30, 17, 17, 14 } }, { '7', { 31, 1, 2, 4, 8, 8, 8 } }, { '8', { 14, 17, 17, 14, 17, 17, 14 } },
+        { '9', { 14, 17, 17, 15, 1, 2, 12 } },
+        { 'A', { 14, 17, 17, 17, 31, 17, 17 } }, { 'B', { 30, 17, 17, 30, 17, 17, 30 } }, { 'C', { 14, 17, 16, 16, 16, 17, 14 } },
+        { 'D', { 28, 18, 17, 17, 17, 18, 28 } }, { 'E', { 31, 16, 16, 30, 16, 16, 31 } }, { 'F', { 31, 16, 16, 30, 16, 16, 16 } },
+        { 'G', { 14, 17, 16, 23, 17, 17, 15 } }, { 'H', { 17, 17, 17, 31, 17, 17, 17 } }, { 'I', { 14, 4, 4, 4, 4, 4, 14 } },
+        { 'J', { 7, 2, 2, 2, 2, 18, 12 } }, { 'K', { 17, 18, 20, 24, 20, 18, 17 } }, { 'L', { 16, 16, 16, 16, 16, 16, 31 } },
+        { 'M', { 17, 27, 21, 21, 17, 17, 17 } }, { 'N', { 17, 17, 25, 21, 19, 17, 17 } }, { 'O', { 14, 17, 17, 17, 17, 17, 14 } },
+        { 'P', { 30, 17, 17, 30, 16, 16, 16 } }, { 'Q', { 14, 17, 17, 17, 21, 18, 13 } }, { 'R', { 30, 17, 17, 30, 20, 18, 17 } },
+        { 'S', { 15, 16, 16, 14, 1, 1, 30 } }, { 'T', { 31, 4, 4, 4, 4, 4, 4 } }, { 'U', { 17, 17, 17, 17, 17, 17, 14 } },
+        { 'V', { 17, 17, 17, 17, 17, 10, 4 } }, { 'W', { 17, 17, 17, 21, 21, 21, 10 } }, { 'X', { 17, 17, 10, 4, 10, 17, 17 } },
+        { 'Y', { 17, 17, 17, 10, 4, 4, 4 } }, { 'Z', { 31, 1, 2, 4, 8, 16, 31 } },
+        { '-', { 0, 0, 0, 31, 0, 0, 0 } }, { '+', { 0, 4, 4, 31, 4, 4, 0 } }, { '.', { 0, 0, 0, 0, 0, 12, 12 } },
+        { ',', { 0, 0, 0, 0, 12, 4, 8 } }, { ':', { 0, 12, 12, 0, 12, 12, 0 } }, { '/', { 0, 1, 2, 4, 8, 16, 0 } },
+        { '*', { 0, 4, 21, 14, 21, 4, 0 } }, { '#', { 10, 10, 31, 10, 31, 10, 10 } }, { '%', { 24, 25, 2, 4, 8, 19, 3 } },
+        { '\'', { 12, 4, 8, 0, 0, 0, 0 } }, { '"', { 10, 10, 10, 0, 0, 0, 0 } }, { '(', { 2, 4, 8, 8, 8, 4, 2 } },
+        { ')', { 8, 4, 2, 2, 2, 4, 8 } }, { '<', { 2, 4, 8, 16, 8, 4, 2 } }, { '>', { 8, 4, 2, 1, 2, 4, 8 } },
+        { '=', { 0, 0, 31, 0, 31, 0, 0 } }, { '!', { 4, 4, 4, 4, 4, 0, 4 } }, { '?', { 14, 17, 1, 2, 4, 0, 4 } },
+        { '_', { 0, 0, 0, 0, 0, 0, 31 } }, { '&', { 12, 18, 20, 8, 21, 18, 13 } }, { '^', { 4, 10, 17, 0, 0, 0, 0 } },
+        { '~', { 0, 0, 8, 21, 2, 0, 0 } }, { '|', { 4, 4, 4, 4, 4, 4, 4 } },
+        { '\x01', { 0, 4, 14, 31, 0, 0, 0 } },   /* (a small up arrow, under the chosen column) */
+        { '\x02', { 31, 31, 31, 31, 31, 31, 31 } },
+    };
+    if (ch >= 'a' && ch <= 'z') ch = ch - 'a' + 'A';
+    for (auto &e : G) if ((juce::juce_wchar)(juce::uint8)e.c == ch) return e.r;
+    return G[0].r;
+}
+
+float dotWidth(float pitch, int chars) { return pitch * 6.0f * (float)chars - pitch; }
+
+void dotText(juce::Graphics &g, float x, float y, float pitch, const juce::String &text, Colour on, int maxChars)
+{
+    const float dot = pitch * 0.78f;
+    auto ghost = on.withAlpha(0.055f);
+    if (maxChars < 0) maxChars = text.length();
+    int n = std::min(maxChars, text.length());
+    for (int i = 0; i < maxChars; i++) {
+        const juce::uint8 *rows = glyph(i < n ? text[i] : ' ');
+        float cx = x + pitch * 6.0f * (float)i;
+        for (int r = 0; r < 7; r++)
+            for (int c = 0; c < 5; c++) {
+                bool lit = (rows[r] >> (4 - c)) & 1;
+                g.setColour(lit ? on : ghost);
+                g.fillRect(cx + pitch * (float)c, y + pitch * (float)r, dot, dot);
+            }
+    }
+}
+
 } // namespace sz_art
+
