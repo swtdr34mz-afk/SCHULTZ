@@ -206,13 +206,13 @@ void LedList::paint(juce::Graphics &g)
 {
     int sel = (int)std::lround(panel.proc.value(prm));
     shown = (float)sel;
-    auto f = Fonts::get().print(15.0f);
+    auto f = Fonts::get().print(17.0f);
     g.setFont(f);
     for (int i = 0; i < (int)names.size(); i++) {
         float y = 8.0f + 17.0f * (float)i;
         sz_art::led(g, { 12.0f, y }, 3.2f, LED_ON, i == sel ? 1.0f : 0.0f);
         g.setColour(i == sel ? PRINT : PRINT.withAlpha(0.6f));
-        g.drawFittedText(names[(size_t)i], Rectangle<int>(21, (int)y - 8, getWidth() - 21, 16), juce::Justification::centredLeft, 1, 0.75f);
+        g.drawFittedText(names[(size_t)i], Rectangle<int>(21, (int)y - 9, getWidth() - 21, 18), juce::Justification::centredLeft, 1, 0.75f);
     }
 }
 void LedList::mouseDown(const juce::MouseEvent &e)
@@ -881,7 +881,7 @@ static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections
         g.setColour(s.c.withAlpha(0.35f));
         g.drawLine(s.r.getX(), s.r.getBottom(), s.r.getX(), s.r.getBottom() + 214.0f, 1.0f);
     }
-    auto lf = F.print(16.0f);
+    auto lf = F.print(19.0f);   /* (the palette's names: readable on a 1080p screen, the window at ~78 %) */
     for (auto &c : pal) {
         auto b = c->getBounds().toFloat();
         if (auto *f = dynamic_cast<Fader *>(c.get())) {
@@ -896,7 +896,7 @@ static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections
             }
             if (sz_param_min(f->prm) < 0) { g.setColour(PRINT.withAlpha(0.8f)); g.drawLine(t.getRight() + 5.0f, t.getCentreY(), t.getRight() + 12.0f, t.getCentreY(), 1.0f); }
             g.setFont(lf); g.setColour(PRINT);
-            g.drawFittedText(f->label, Rectangle<int>((int)b.getX() - 6, (int)b.getY() - 5, (int)b.getWidth() + 12, 18), juce::Justification::centred, 1, 0.7f);
+            g.drawFittedText(f->label, Rectangle<int>((int)b.getX() - 6, (int)b.getY() - 8, (int)b.getWidth() + 12, 22), juce::Justification::centred, 1, 0.65f);
         } else if (auto *l = dynamic_cast<LedList *>(c.get())) {
             g.setFont(lf); g.setColour(PRINT);
             g.drawFittedText(l->label, Rectangle<int>((int)b.getX(), (int)b.getY() - 23, (int)b.getWidth() + 10, 18), juce::Justification::centredLeft, 1, 0.7f);
