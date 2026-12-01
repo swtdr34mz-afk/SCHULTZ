@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.4.1
+- Fixed: clicks when you play new keys while the last ones are still sounding (in their release or held). With the envelope trigger SINGLE 1 or RETRIG 1 the envelopes start from zero - they jumped there at once; now they glide down in about 2 ms first. Most audible in PARA chords (PARA STRINGS), NOISE SWEEP and DRONE. Thanks to Whatever Was I Thinking for the recordings.
+
 ## 0.4.0
 - More of the Pulse's soul: saw, square and triangle now follow recordings of a real Waldorf Pulse (thanks to Gonzini Gonz for recording every waveform from C-1 to C5).
 - The saw dips after each reset and the square tops bow, like the hardware's output stage (a bass lift below about 90 Hz with a gentle low cut). Basses get a bit more weight.

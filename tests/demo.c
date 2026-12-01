@@ -219,6 +219,25 @@ int main(void)
         float v[SZ_NPARAM];
         CHECK(bad == 0 && sz_sysex_decode(m, SZ_SYSEX_LEN, v) == -1, "sysex: every factory sound round trips");
     }
+    /* no click when new keys come while the last ones still sound (SINGLE 1: the envelopes start from zero) */
+    {
+        load(k, find("PARA STRINGS"));
+        static float b[SR / 2];
+        static float rr[SR / 2];
+        int ch[2][3] = { { 48, 52, 55 }, { 45, 48, 52 } };
+        float worst = 0, rest = 0, prev = 0;
+        for (int rep = 0; rep < 4; rep++) {
+            for (int j = 0; j < 3; j++) sz_note_on(k, ch[rep & 1][j], 0.8f);
+            sz_render(k, b, rr, SR / 2);
+            for (int i = 0; i < SR / 2; i++) { float d = fabsf(b[i] - (i ? b[i - 1] : prev)); if (rep > 0 && i < 64) { if (d > worst) worst = d; } else if (i >= 64 && d > rest) rest = d; }
+            prev = b[SR / 2 - 1];
+            for (int j = 0; j < 3; j++) sz_note_off(k, ch[rep & 1][j]);
+            sz_render(k, b, rr, SR / 10);
+            prev = b[SR / 10 - 1];
+        }
+        CHECK(worst < rest, "no click when a chord comes in the last one's release");
+        sz_all_off(k);
+    }
     /* CPU: 20 s of four PARA keys, three oscillators each, at each quality */
     {
         static const char *q[] = { "ECO 1X", "HIGH 2X", "ULTRA 4X", "MAX 8X" };
