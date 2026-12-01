@@ -106,7 +106,7 @@ static inline float hb_down(hb_t *h, const float *c, int nc, float in0, float in
 }
 
 /* ---------------------------------------------------------------- the parts --- */
-enum { ST_IDLE, ST_ATTACK, ST_DECAY, ST_SUSTAIN, ST_RELEASE };
+enum { ST_IDLE, ST_ATTACK, ST_DECAY, ST_SUSTAIN, ST_RELEASE, ST_DIP };   /* ST_DIP: down to zero in ~2 ms, then the attack */
 typedef struct { int stage; float lvl; } env_t;
 
 typedef struct {
@@ -205,8 +205,10 @@ static void triggers(sz_t *k, int was_gate)
         int t = (int)k->p[P_E(e, 5)];
         int retrig = t == TR_RETRIG1 || t == TR_RETRIG2;
         if (was_gate && !retrig) continue;
-        if (t == TR_SINGLE1 || t == TR_RETRIG1) k->env[e].lvl = 0.0f;
-        k->env[e].stage = ST_ATTACK;
+        /* SINGLE 1 / RETRIG 1 start from zero: a level still sounding (a release, a held note) goes there in about
+           2 ms instead of at once - a jump of the VCA's envelope is a click */
+        k->env[e].stage = (t == TR_SINGLE1 || t == TR_RETRIG1) && k->env[e].lvl > 0.002f ? ST_DIP : ST_ATTACK;
+        if (k->env[e].stage == ST_ATTACK && (t == TR_SINGLE1 || t == TR_RETRIG1)) k->env[e].lvl = 0.0f;
     }
     int t1 = (int)k->p[P_E1_TRIG];
     if (!was_gate || t1 == TR_RETRIG1 || t1 == TR_RETRIG2) k->l2fade = 0.0f;   /* LFO 2's DELAY starts over */
@@ -438,6 +440,10 @@ static float env_tick(env_t *e, const float *P, int base, float dt, int gate, fl
     float s = P[base + 2] / 127.0f;
     switch (e->stage) {
     case ST_IDLE: break;
+    case ST_DIP:
+        e->lvl *= expf(-dt / 0.0006f);
+        if (e->lvl < 0.002f) { e->lvl = 0.0f; e->stage = ST_ATTACK; }
+        break;
     case ST_ATTACK:
         e->lvl += (1.25f - e->lvl) * (1.0f - expf(-dt / (etime(P[base]) * kscale * 0.55f)));
         if (e->lvl >= 1.0f) { e->lvl = 1.0f; e->stage = ST_DECAY; }
