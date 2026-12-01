@@ -4,6 +4,12 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.4.0
+- More of the Pulse's soul: saw, square and triangle now follow recordings of a real Waldorf Pulse (thanks to Gonzini Gonz for recording every waveform from C-1 to C5).
+- The saw dips after each reset and the square tops bow, like the hardware's output stage (a bass lift below about 90 Hz with a gentle low cut). Basses get a bit more weight.
+- The levels match the hardware: the square is as loud as the saw (half its height), the triangle about 4 dB louder - so it now drives the mixer sooner, as on the Pulse.
+- The triangle carries the Pulse's small step at its lower tip (a touch of second harmonic); the saw loses its old made-up curve.
+
 ## 0.3.3
 - Larger print in the palette under the rack: the fader names and the LED lists are easier to read, also on a 1080p screen.
 

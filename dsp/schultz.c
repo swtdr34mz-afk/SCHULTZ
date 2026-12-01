@@ -131,6 +131,7 @@ struct sz {
     int last_note;
     uint32_t seed;
     float y[4], fbz, dcx, dcy;
+    float shz, hpz;                 /* the Pulse's output coupling: bass shelf and low cut */
     float pk[7];
     hb_t hb[3];
     env_t env[2];
@@ -345,6 +346,7 @@ void sz_all_off(sz_t *k)
     for (int e = 0; e < 2; e++) { k->env[e].stage = ST_IDLE; k->env[e].lvl = 0; }
     memset(k->y, 0, sizeof k->y);
     k->fbz = k->dcx = k->dcy = 0;
+    k->shz = k->hpz = 0;
     memset(k->hb, 0, sizeof k->hb);
     for (int s = 0; s < SZ_PARA; s++) { k->sl[s].on = 0; k->sl[s].gain = 0; k->sl[s].lp[0] = k->sl[s].lp[1] = k->sl[s].lp[2] = 0; }
 }
@@ -453,23 +455,27 @@ static float env_tick(env_t *e, const float *P, int base, float dt, int gate, fl
     return e->lvl;
 }
 
-/* one oscillator's sample: pulse (pw 0.01..0.5), saw or triangle */
+/* one oscillator's sample: pulse (pw 0.01..0.5), saw or triangle.
+ * Shapes and levels measured on a real Pulse (recordings by Gonzini Gonz, C-1..C5):
+ * the square half as high as the saw (just as loud), the triangle about 4 dB louder, and the
+ * triangle carries a small saw part (a little step at its bottom, the second harmonic). */
+#define LV_PULSE 0.55f
+#define LV_TRI   1.55f
 static inline float osc_wave(float ph, float dt, int shape, float pw)
 {
     switch (shape) {
     case SH_PULSE: {
         float q = ph + 1.0f - pw; q -= floorf(q);
-        return ((ph < pw ? 1.0f : -1.0f) + blep(ph, dt) - blep(q, dt) - (2.0f * pw - 1.0f)) * 0.9f;
+        return ((ph < pw ? 1.0f : -1.0f) + blep(ph, dt) - blep(q, dt) - (2.0f * pw - 1.0f)) * LV_PULSE;
     }
     case SH_TRI: {
         float tri = 1.0f - 4.0f * fabsf(ph - 0.5f);
         float h = ph + 0.5f; h -= floorf(h);
-        return tri + 4.0f * dt * (blamp(ph, dt) - blamp(h, dt));
+        tri += 4.0f * dt * (blamp(ph, dt) - blamp(h, dt));
+        return (tri - 0.035f * (2.0f * ph - 1.0f - blep(ph, dt))) * LV_TRI;
     }
-    default: {
-        float saw = 2.0f * ph - 1.0f - blep(ph, dt);
-        return saw + 0.06f * (saw * saw - 0.3333f);           /* (an analog ramp's slight curve) */
-    }
+    default:
+        return 2.0f * ph - 1.0f - blep(ph, dt);
     }
 }
 
@@ -620,6 +626,9 @@ void sz_render(sz_t *k, float *L, float *R, int n)
             }
         }
         const float edge = 1.0f - expf(-2.0f * PI_F * 14000.0f * odt);
+        /* measured on the hardware: +4 dB below about 90 Hz, a gentle low cut at 6 Hz. It gives the
+           saw its dip after the reset and the square its bowed tops (and the bass its weight). */
+        const float shc = 1.0f - expf(-2.0f * PI_F * 90.0f * odt), hpc = 1.0f - expf(-2.0f * PI_F * 6.0f * odt);
         float acc[MAXOS];
         for (int ss = 0; ss < os; ss++) {
             float mx = 0.0f;
@@ -634,7 +643,7 @@ void sz_render(sz_t *k, float *L, float *R, int n)
                 int wrap = 0; float frac = 0;
                 if (q->ph[2] >= 1.0f) { q->ph[2] -= 1.0f; wrap = 1; frac = q->ph[2] / d3; }
                 float d2 = dts[s][1];
-                float o2 = sh[1] == SH_XMOD ? -((q->ph[1] < pw2 ? 1.0f : -1.0f) * sq3) * 0.85f : osc_wave(q->ph[1], d2, sh[1], pw2);
+                float o2 = sh[1] == SH_XMOD ? -((q->ph[1] < pw2 ? 1.0f : -1.0f) * sq3) * LV_PULSE : osc_wave(q->ph[1], d2, sh[1], pw2);
                 q->ph[1] += d2;
                 if (k->p[P_O2_SYNC] > 0.5f && wrap) q->ph[1] = frac * d2;
                 if (q->ph[1] >= 1.0f) q->ph[1] -= floorf(q->ph[1]);
@@ -647,6 +656,10 @@ void sz_render(sz_t *k, float *L, float *R, int n)
                 mx += (ov[0] * g[0] + ov[1] * g[1] + ov[2] * g[2]) * q->gain;
             }
             mx *= pscale;
+            k->shz += (mx - k->shz) * shc;
+            mx = (mx + 0.63f * k->shz) * 0.925f;
+            k->hpz += (mx - k->hpz) * hpc;
+            mx -= k->hpz;
             {   /* pink noise (Paul Kellet's filter on white) */
                 float w = rndf(&k->seed), *b = k->pk;
                 b[0] = 0.99886f * b[0] + w * 0.0555179f; b[1] = 0.99332f * b[1] + w * 0.0750759f;
