@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.5.1
+The car radio moves on to the late 90s: a piano-black gloss faceplate with a chrome wave, a multi-colour display (amber dot matrix, blue icons, a green-to-red spectrum), glossy pill keys, a black volume-style DATA knob in chrome with a ring of blue segments showing the value. Everything works as in 0.5.0.
+
 ## 0.5.0
 New look: SCHULTZ's front is now a 1990s car radio of its own - a wide backlit LCD, six preset keys, a big DATA knob.
 - The LCD shows the row (BAND), the program number, the sound's name in dot matrix (long names scroll like RDS text), the row's six parameters with their values and bars, status icons and a little spectrum of the sound.
