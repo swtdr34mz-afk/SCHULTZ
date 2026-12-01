@@ -11,15 +11,19 @@ using juce::Rectangle;
 
 namespace {
 constexpr float PI = 3.14159265f;
-const Colour PRINT(0xffeeeeea), DARK(0xff26282c), LED_ON(0xff6ff5dc);
+const Colour PRINT(0xffeeeeea), DARK(0xff26282c), LED_ON(0xff56c8ff);
+/* the display's colours, as the late-90s multi-colour ones had them: amber text, blue icons and frames, a spectrum
+   from green over yellow to red */
+const Colour AMB(0xffffb347), BLU(0xff56c8ff);
+inline Colour specColour(int k, int n) { float t = (float)k / (float)(n - 1); return t < 0.55f ? Colour(0xff4cff6a).interpolatedWith(Colour(0xfff6ff4a), t / 0.55f) : Colour(0xfff6ff4a).interpolatedWith(Colour(0xffff3b2e), (t - 0.55f) / 0.45f); }
 
 /* the car-radio front's geometry (panel units) */
 constexpr float KNOB_CX = 192.0f, KNOB_CY = 178.0f, KNOB_D = 196.0f;          /* the DATA knob */
-constexpr float LCD_X = 360.0f, LCD_Y = 50.0f, LCD_W = 1060.0f, LCD_H = 190.0f;  /* the LCD's glass */
-constexpr float KEYS_Y = 270.0f, KEYS_H = 52.0f;                                /* the preset keys under it */
+constexpr float LCD_X = 360.0f, LCD_Y = 48.0f, LCD_W = 1060.0f, LCD_H = 180.0f;  /* the LCD's glass */
+constexpr float KEYS_Y = 280.0f, KEYS_H = 42.0f;                                /* the preset keys under it */
 constexpr float RX = 1466.0f;                                                   /* the right-hand block */
 /* the LCD's lines: the status icons and the spectrum, the big name, the six columns */
-constexpr float LA_Y = 12.0f, LB_Y = 44.0f, LB_P = 8.2f, LC_Y = 124.0f;
+constexpr float LA_Y = 12.0f, LB_Y = 42.0f, LB_P = 8.0f, LC_Y = 118.0f;
 
 const char *const BAND[6] = { "OSC", "LFO/MIX", "ENV 1/2", "MOD", "ARP/GLB", "VCF/VCA" };
 /* each column's name on the LCD, and with F (nullptr: F changes nothing there) */
@@ -134,45 +138,44 @@ void Display::paint(juce::Graphics &g)
 {
     using sz_art::dotText;
     auto r = getLocalBounds().toFloat();
-    const Colour on = Panel::lcd(), dim = on.withAlpha(0.07f);
-    /* the glass: a deep blue-black, the backlight brighter in the middle than at the ends */
-    juce::ColourGradient bg(Colour(0xff0b1a1d), r.getCentreX(), r.getCentreY(), Colour(0xff040809), r.getX(), r.getY(), true);
-    g.setGradientFill(bg); g.fillRect(r);
+    const Colour on = AMB, dim = AMB.withAlpha(0.06f), blue = BLU, bdim = BLU.withAlpha(0.08f);
+    /* the glass: black with a cold blue depth */
+    juce::ColourGradient bg(Colour(0xff0a1220), r.getCentreX(), r.getCentreY(), Colour(0xff020306), r.getX(), r.getY(), true);
+    g.setGradientFill(bg); g.fillRoundedRectangle(r, 14.0f);
     const auto t = panel.now();
     auto icon = [&](const char *txt, float x, bool lit) {
-        auto f = juce::Font(juce::FontOptions(Fonts::get().bold).withHeight(17.0f)).withHorizontalScale(0.9f);
+        auto f = juce::Font(juce::FontOptions(Fonts::get().bold).withHeight(16.0f)).withHorizontalScale(0.9f).italicised();
         g.setFont(f);
-        g.setColour(lit ? on : dim);
+        g.setColour(lit ? blue : bdim);
         g.drawText(txt, juce::Rectangle<float>(x, LA_Y - 2, 120, 22), juce::Justification::centredLeft);
-        return x + juce::GlyphArrangement::getStringWidth(f, txt) + 18.0f;
+        return x + juce::GlyphArrangement::getStringWidth(f, txt) + 16.0f;
     };
-    /* line A: the status icons, the spectrum */
-    float x = 14.0f;
+    float x = 22.0f;
     x = icon("MIDI", x, t - panel.midiAt < 120);
     x = icon("F", x, panel.shift);
     x = icon("EDIT", x, panel.edited);
     x = icon("ARP", x, panel.proc.value(P_AR_ACTIVE) > 0.5f);
     x = icon("PARA", x, panel.proc.value(P_VOICES) > 0.5f);
-    for (int i = 0; i < 16; i++) {   /* the spectrum: 16 bars of 6 segments */
-        float bx = 455.0f + (float)i * 21.0f;
-        int lit = (int)std::lround(juce::jlimit(0.0f, 1.0f, panel.spec[i]) * 6.0f);
-        for (int k = 0; k < 6; k++) {
-            g.setColour(k < lit ? on : dim);
-            g.fillRect(bx, LA_Y + 18.0f - (float)k * 3.6f, 15.0f, 2.6f);
+    /* the spectrum: 16 bars, 8 segments each, green to red, a peak that falls slowly */
+    for (int i = 0; i < 16; i++) {
+        float bx = 420.0f + (float)i * 23.0f;
+        int lit = (int)std::lround(juce::jlimit(0.0f, 1.0f, panel.spec[i]) * 8.0f);
+        for (int k = 0; k < 8; k++) {
+            g.setColour(k < lit ? specColour(k, 8) : specColour(k, 8).withAlpha(0.07f));
+            g.fillRect(bx, LA_Y + 20.0f - (float)k * 3.3f, 17.0f, 2.4f);
         }
     }
-    /* the band and the program's number, right */
     {
-        auto bf = juce::Font(juce::FontOptions(Fonts::get().bold).withHeight(19.0f)).withHorizontalScale(0.9f);
+        auto bf = juce::Font(juce::FontOptions(Fonts::get().bold).withHeight(18.0f)).withHorizontalScale(0.9f).italicised();
         g.setFont(bf);
-        juce::Rectangle<float> band(LCD_W - 198.0f, LA_Y - 3, 184.0f, 24.0f);
-        g.setColour(on); g.drawRoundedRectangle(band, 3.0f, 1.6f);
+        juce::Rectangle<float> band(LCD_W - 206.0f, LA_Y - 3, 188.0f, 24.0f);
+        g.setColour(blue.withAlpha(0.18f)); g.fillRoundedRectangle(band, 12.0f);
+        g.setColour(blue); g.drawRoundedRectangle(band, 12.0f, 1.4f);
         g.drawText(juce::String("BAND  ") + BAND[panel.row], band, juce::Justification::centred);
         int n = panel.proc.currentSound() + 1;
         juce::String pn = juce::String(panel.edited ? "E" : "P") + juce::String(n % 100).paddedLeft('0', 2);
-        sz_art::sevenSeg(g, juce::Rectangle<float>(LCD_W - 196.0f, LB_Y - 2.0f, 180.0f, 66.0f), pn, on);
+        sz_art::sevenSeg(g, juce::Rectangle<float>(LCD_W - 204.0f, LB_Y - 4.0f, 184.0f, 66.0f), pn, on);
     }
-    /* line B: the name in dot matrix - the program's, or what was just touched and its value */
     {
         juce::String s;
         const int CH = 15;
@@ -180,27 +183,26 @@ void Display::paint(juce::Graphics &g)
             juce::String nm, val;
             if (panel.lastTouched == -2) { nm = "MOD UNIT"; val = juce::String(panel.slot + 1); }
             else { nm = juce::String(sz_param_info(panel.lastTouched)->name); val = szValueText(panel.lastTouched, panel.proc.value(panel.lastTouched)).toUpperCase(); }
-            if (nm.length() + val.length() + 1 > CH) {   /* (too long: the value alone, as the radio shows the volume) */
+            if (nm.length() + val.length() + 1 > CH) {
                 if (val.length() + 1 < CH) nm = nm.substring(0, CH - val.length() - 1).trimEnd(); else nm = {};
             }
             s = nm + juce::String::repeatedString(" ", juce::jmax(1, CH - nm.length() - val.length())) + val;
         } else {
             s = panel.proc.soundName(panel.proc.currentSound()).toUpperCase();
-            if (s.length() > CH) {   /* (a long name scrolls, as RDS text did) */
+            if (s.length() > CH) {
                 juce::String loop = s + "    ";
                 int off = (int)((t / 350) % (juce::uint32)loop.length());
                 s = (loop + loop).substring(off, off + CH);
             }
         }
-        dotText(g, 16.0f, LB_Y, LB_P, s, on, CH);
+        dotText(g, 22.0f, LB_Y, LB_P, s, on, CH);
     }
-    /* line C: the row's six columns - their names, values and bars; the chosen one marked */
+    /* the row's six columns: names in blue, values in amber, bars blue to white */
     for (int c = 0; c < 6; c++) {
-        float cx = (float)c * CW + 12.0f;
+        float cx = (float)c * CW + 14.0f;
         int p = panel.paramAt(panel.row, c, panel.shift);
         bool sel = c == panel.col;
-        juce::String nm = panel.lcdName(panel.row, c, panel.shift);
-        dotText(g, cx, LC_Y, 2.15f, nm, sel ? on : on.withAlpha(0.75f), 11);
+        dotText(g, cx, LC_Y, 2.15f, panel.lcdName(panel.row, c, panel.shift), sel ? blue : blue.withAlpha(0.7f), 11);
         juce::String val;
         float norm = -1.0f, lo = 0, hi = 1;
         if (p == -2) { val = juce::String(panel.slot + 1); norm = (float)panel.slot / 3.0f; }
@@ -211,35 +213,35 @@ void Display::paint(juce::Graphics &g)
             norm = hi > lo ? (panel.proc.value(p) - lo) / (hi - lo) : 0.0f;
         }
         bool choice = p >= 0 && sz_param_info(p)->kind == PK_CHOICE;
-        if (choice) {   /* a choice: its name in words, small, where the number and the bar would be */
+        if (choice) {
             juce::String w = szValueText(p, panel.proc.value(p)).toUpperCase().replace("TRIANGLE", "TRI").replace("SAWTOOTH", "SAW");
             dotText(g, cx, LC_Y + 26.0f, 2.15f, w.substring(0, 11), on, 11);
         } else {
             dotText(g, cx, LC_Y + 22.0f, 3.0f, val, on, 4);
         }
-        /* the bar: 10 segments (a parameter with a middle fills from it) */
         if (norm >= 0.0f && !choice) {
             bool bip = p >= 0 && lo < 0 && hi > 0;
             for (int k = 0; k < 10; k++) {
                 float a = (float)k / 10.0f, b = (float)(k + 1) / 10.0f;
                 bool lit = bip ? ((norm >= 0.5f && a >= 0.5f && a < norm) || (norm < 0.5f && b <= 0.5f && b > norm))
                                : (a < norm - 0.001f || (k == 0 && norm > 0.0f));
-                g.setColour(lit ? on : dim);
+                Colour bc = blue.interpolatedWith(Colour(0xffe8f6ff), (float)k / 12.0f);
+                g.setColour(lit ? bc : bdim);
                 g.fillRect(cx + 80.0f + (float)k * 7.4f, LC_Y + 26.0f + (9.0f - (float)k * 0.9f), 5.6f, 6.0f + (float)k * 0.9f);
             }
         }
-        if (sel) {   /* the chosen column: a frame round it, the arrow blinks while F is on */
+        if (sel) {
             bool show = !(panel.shift && (t / 300) % 2);
-            g.setColour(show ? on : dim);
-            g.drawRoundedRectangle(juce::Rectangle<float>((float)c * CW + 4.0f, LC_Y - 7.0f, CW - 8.0f, 60.0f), 4.0f, 1.4f);
+            g.setColour(show ? blue : bdim);
+            g.drawRoundedRectangle(juce::Rectangle<float>((float)c * CW + 5.0f, LC_Y - 7.0f, CW - 10.0f, 58.0f), 10.0f, 1.4f);
         }
-        if (c > 0) { g.setColour(dim.withAlpha(0.18f)); g.fillRect((float)c * CW, LC_Y - 4.0f, 1.0f, 54.0f); }
+        if (c > 0) { g.setColour(bdim); g.fillRect((float)c * CW, LC_Y - 2.0f, 1.0f, 48.0f); }
     }
-    /* the glass over it: a faint reflection of the room from the top, and the lamp at the right */
-    juce::ColourGradient refl(Colour(0x14ffffff), r.getX(), r.getY(), Colour(0x00ffffff), r.getX(), r.getY() + r.getHeight() * 0.45f, false);
-    g.setGradientFill(refl); g.fillRect(r.withHeight(r.getHeight() * 0.45f));
-    juce::ColourGradient lamp(Colour(0x10ffffff), r.getRight() - 120.0f, r.getY() + 20.0f, Colour(0x00ffffff), r.getRight() - 360.0f, r.getY() + 140.0f, true);
-    g.setGradientFill(lamp); g.fillRect(r);
+    /* the smoked glass over it: the window's reflection across the top, the lamp on the right */
+    juce::ColourGradient refl(Colour(0x1cffffff), r.getX(), r.getY(), Colour(0x00ffffff), r.getX(), r.getY() + r.getHeight() * 0.4f, false);
+    g.setGradientFill(refl); g.fillRoundedRectangle(r.withHeight(r.getHeight() * 0.4f), 14.0f);
+    juce::ColourGradient lamp(Colour(0x14ffffff), r.getRight() - 120.0f, r.getY() + 20.0f, Colour(0x00ffffff), r.getRight() - 380.0f, r.getY() + 150.0f, true);
+    g.setGradientFill(lamp); g.fillRoundedRectangle(r, 14.0f);
 }
 
 int Display::columnAt(juce::Point<float> p) const
@@ -754,7 +756,16 @@ void Panel::timerCallback()
         }
     }
     display.repaint();
-    repaint(juce::Rectangle<int>(30, 300, 70, 40));   /* the MIDI LED */
+    repaint(juce::Rectangle<int>(36, 26, 70, 30));   /* the MIDI LED */
+    {   /* the knob's ring, when the value under it changed */
+        int p = paramAt(row, col, shift);
+        float v = p >= 0 ? proc.value(p) : (float)slot;
+        if (v != ringShown || p != ringParam) {
+            ringShown = v; ringParam = p;
+            int rr = (int)(KNOB_D * 0.5f + 30.0f);
+            repaint(juce::Rectangle<int>((int)KNOB_CX - rr, (int)KNOB_CY - rr, 2 * rr, 2 * rr));
+        }
+    }
 }
 
 /* ------------------------------------------------------------------------------------ paint --- */
@@ -778,40 +789,49 @@ void Panel::paint(juce::Graphics &g)
     const Colour lit = lcd(), print(0xffc9ccd0);
     auto bold = [&](float h) { return juce::Font(juce::FontOptions(F.bold).withHeight(h)).withHorizontalScale(0.9f); };
 
-    /* ---- the LCD's bezel: gloss black, chamfered, the glass sunk into it ---- */
+    /* ---- the display's window: a smoked, rounded frame sunk into the gloss ---- */
     {
-        Rectangle<float> glass(LCD_X, LCD_Y, LCD_W, LCD_H), bez = glass.expanded(18.0f, 16.0f);
-        juce::Path bp; bp.addRoundedRectangle(bez, 12.0f);
-        juce::DropShadow(Colour(0x90000000), 8, { 2, 4 }).drawForPath(g, bp);
-        juce::ColourGradient bg(Colour(0xff2a2c30), bez.getX(), bez.getY(), Colour(0xff060607), bez.getX(), bez.getBottom(), false);
-        g.setGradientFill(bg); g.fillPath(bp);
-        auto in = bez.reduced(5.0f);
-        g.setColour(Colour(0xff09090a)); g.fillRoundedRectangle(in, 8.0f);
-        juce::ColourGradient gl(Colour(0x30ffffff), in.getX(), in.getY(), Colour(0x00ffffff), in.getX(), in.getY() + 30.0f, false);
-        g.setGradientFill(gl); g.drawRoundedRectangle(in, 8.0f, 1.5f);
-        g.setColour(Colour(0xff000000)); g.fillRect(glass.expanded(3.0f));
-        g.setColour(Colour(0x22ffffff)); g.drawLine(bez.getX() + 14, bez.getY() + 1.2f, bez.getRight() - 14, bez.getY() + 1.2f, 1.0f);
+        Rectangle<float> glass(LCD_X, LCD_Y, LCD_W, LCD_H), bez = glass.expanded(14.0f, 12.0f);
+        juce::Path bp; bp.addRoundedRectangle(bez, 26.0f);
+        g.setColour(Colour(0x60ffffff)); g.strokePath(bp, juce::PathStrokeType(1.2f), juce::AffineTransform::translation(0, 1.2f));   /* (the edge's lit lip) */
+        g.setColour(Colour(0xff030304)); g.fillPath(bp);
+        juce::ColourGradient in(Colour(0xff000000), bez.getX(), bez.getY(), Colour(0xff15171b), bez.getX(), bez.getBottom(), false);
+        g.setGradientFill(in); g.fillRoundedRectangle(bez.reduced(3.0f), 23.0f);
+        g.setColour(Colour(0xff000000)); g.fillRoundedRectangle(glass.expanded(2.0f), 16.0f);
     }
 
-    /* ---- the DATA knob: its collar and cap (the pointer is the knob's own), the print round it ---- */
+    /* ---- the volume-style DATA knob: chrome bezel, black dome, a ring of blue segments round it showing the value ---- */
     {
+        int p = paramAt(row, col, shift);
+        float norm = 0.0f;
+        if (p >= 0) { float lo = sz_param_min(p), hi = sz_param_max(p); norm = hi > lo ? (proc.value(p) - lo) / (hi - lo) : 0.0f; }
+        else if (p == -2) norm = (float)slot / 3.0f;
+        const int SEG = 31;
+        float rr = KNOB_D * 0.5f + 19.0f;
+        for (int i = 0; i < SEG; i++) {
+            float a = -2.4f + 4.8f * (float)i / (float)(SEG - 1);
+            bool l = (float)i / (float)(SEG - 1) <= norm + 0.001f && (p >= 0 || p == -2);
+            float sx = std::sin(a), sy = -std::cos(a);
+            if (l) {
+                g.setColour(BLU.withAlpha(0.22f));
+                g.drawLine(KNOB_CX + sx * (rr - 6), KNOB_CY + sy * (rr - 6), KNOB_CX + sx * (rr + 6), KNOB_CY + sy * (rr + 6), 8.0f);
+            }
+            g.setColour(l ? BLU : Colour(0xff1c2a38));
+            g.drawLine(KNOB_CX + sx * (rr - 4), KNOB_CY + sy * (rr - 4), KNOB_CX + sx * (rr + 4), KNOB_CY + sy * (rr + 4), 3.6f);
+        }
         auto img = sz_art::bigKnob(KNOB_D, 3u);
         float size = KNOB_D + 40.0f;
         g.setOpacity(1.0f);   /* (drawImage takes the current colour's opacity) */
         g.drawImage(img, Rectangle<float>(KNOB_CX - size * 0.5f, KNOB_CY - size * 0.5f, size, size), juce::RectanglePlacement::stretchToFit);
-        g.setFont(bold(16.0f)); g.setColour(print);
-        g.drawText("DATA", Rectangle<float>(KNOB_CX - 60, 34, 120, 20), juce::Justification::centred);
-        g.setFont(bold(22.0f));
-        g.drawText(juce::String::fromUTF8("\xe2\x88\x92"), Rectangle<float>(KNOB_CX - KNOB_D * 0.5f - 40, KNOB_CY + 52, 24, 24), juce::Justification::centred);
-        g.drawText("+", Rectangle<float>(KNOB_CX + KNOB_D * 0.5f + 16, KNOB_CY + 52, 24, 24), juce::Justification::centred);
-        /* the anti-theft LED, here the MIDI LED: a red flash for each note */
+        g.setFont(bold(14.0f).italicised()); g.setColour(print.withAlpha(0.8f));
+        g.drawText("DATA", Rectangle<float>(KNOB_CX - 60, KNOB_CY + KNOB_D * 0.5f + 26, 120, 18), juce::Justification::centred);
         bool midi = now() - midiAt < 90;
-        sz_art::led(g, { 56.0f, 320.0f }, 4.0f, Colour(0xffff3020), midi ? 1.0f : 0.0f);
-        g.setFont(bold(13.0f)); g.setColour(print.withAlpha(0.8f));
-        g.drawText("MIDI", Rectangle<float>(66, 312, 50, 16), juce::Justification::centredLeft);
+        sz_art::led(g, { 50.0f, 40.0f }, 3.6f, Colour(0xffff3020), midi ? 1.0f : 0.0f);
+        g.setFont(bold(12.0f)); g.setColour(print.withAlpha(0.7f));
+        g.drawText("MIDI", Rectangle<float>(60, 32, 50, 16), juce::Justification::centredLeft);
     }
 
-    /* ---- the keys: hard plastic, their names backlit in the LCD's colour ---- */
+    /* ---- the keys: glossy pills, white print; the presets' numbers lit amber when chosen ---- */
     {
         auto key = [&](const juce::Component &k, juce::uint32 v) {
             auto b = k.getBounds().toFloat();
@@ -819,34 +839,43 @@ void Panel::paint(juce::Graphics &g)
             g.setOpacity(1.0f);
             g.drawImage(img, b.expanded(8.0f), juce::RectanglePlacement::stretchToFit);
         };
-        auto label = [&](const juce::Component &k, const juce::String &t, float h, bool bright) {
-            auto b = k.getBounds().toFloat().reduced(4.0f, 0).translated(0, -1.0f);
-            g.setFont(bold(h));
-            g.setColour(lit.withAlpha(bright ? 0.32f : 0.12f));      /* (the backlight's glow round the letters) */
-            for (auto o : { juce::Point<float>(-1, 0), { 1, 0 }, { 0, -1 }, { 0, 1 } })
-                g.drawFittedText(t, b.translated(o.x, o.y).toNearestInt(), juce::Justification::centred, 1, 0.8f);
-            g.setColour(bright ? lit : lit.withMultipliedBrightness(0.72f).withAlpha(0.85f));
+        auto label = [&](const juce::Component &k, const juce::String &t, float h, Colour c, bool glow) {
+            auto b = k.getBounds().toFloat().reduced(6.0f, 0).translated(0, 1.0f);
+            g.setFont(bold(h).italicised());
+            if (glow) {
+                g.setColour(c.withAlpha(0.35f));
+                for (auto o : { juce::Point<float>(-1.2f, 0), { 1.2f, 0 }, { 0, -1.2f }, { 0, 1.2f } })
+                    g.drawFittedText(t, b.translated(o.x, o.y).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+            }
+            g.setColour(c);
             g.drawFittedText(t, b.toNearestInt(), juce::Justification::centred, 1, 0.8f);
         };
         juce::uint32 v = 21;
         for (auto *k : { &store, &compare, &disp, &memo, &mode, &shiftKey }) key(*k, v++);
         for (int c = 0; c < 6; c++) key(preset[c], v++);
-        label(store, juce::String::fromUTF8("\xe2\x97\x80\xe2\x97\x80  SEEK"), 18.0f, false);
-        label(compare, juce::String::fromUTF8("SEEK  \xe2\x96\xb6\xe2\x96\xb6"), 18.0f, false);
-        label(disp, "DISP", 18.0f, false);
-        label(memo, "MEMO", 18.0f, false);
-        label(mode, "BAND", 18.0f, false);
-        label(shiftKey, "F", 22.0f, shift);
-        for (int c = 0; c < 6; c++) label(preset[c], juce::String(c + 1), 26.0f, c == col);
+        const Colour wh(0xffe9ecef);
+        label(store, juce::String::fromUTF8("\xe2\x97\x80\xe2\x97\x80"), 17.0f, wh, false);
+        label(compare, juce::String::fromUTF8("\xe2\x96\xb6\xe2\x96\xb6"), 17.0f, wh, false);
+        label(disp, "DISP", 17.0f, wh, false);
+        label(memo, "MEMO", 17.0f, wh, false);
+        label(mode, "BAND", 17.0f, wh, false);
+        label(shiftKey, "F", 20.0f, shift ? AMB : wh, shift);
+        g.setFont(bold(11.0f)); g.setColour(print.withAlpha(0.6f));
+        g.drawText("SEEK", Rectangle<float>((float)store.getX(), (float)store.getY() - 16.0f, (float)(compare.getRight() - store.getX()), 14.0f), juce::Justification::centred);
+        for (int c = 0; c < 6; c++) {
+            label(preset[c], juce::String(c + 1), 24.0f, c == col ? AMB : wh.withAlpha(0.85f), c == col);
+            auto b = preset[c].getBounds().toFloat();   /* the chosen one's little blue lamp in it */
+            sz_art::led(g, { b.getX() + 22.0f, b.getCentreY() }, 2.6f, BLU, c == col ? 1.0f : 0.0f);
+        }
     }
 
-    /* ---- the brand, the model, what is inside ---- */
+    /* ---- the brand, the model, the badge ---- */
     {
-        Rectangle<float> nb(RX - 4, 30, 480, 66);
-        auto lf = juce::Font(juce::FontOptions(F.bold).withHeight(64.0f)).withHorizontalScale(1.18f).italicised().withExtraKerningFactor(0.06f);
+        Rectangle<float> nb(RX - 4, 26, 480, 66);
+        auto lf = juce::Font(juce::FontOptions(F.bold).withHeight(62.0f)).withHorizontalScale(1.12f).italicised().withExtraKerningFactor(0.04f);
         g.setFont(lf);
         g.setColour(Colour(0xc0000000)); g.drawText("SCHULTZ", nb.translated(1.5f, 2.5f), juce::Justification::centredLeft);
-        {   /* chrome: the sky above, the dark horizon, the ground's warm light below */
+        {
             juce::GlyphArrangement ga;
             ga.addLineOfText(lf, "SCHULTZ", nb.getX(), nb.getCentreY() + lf.getAscent() * 0.5f - 6.0f);
             juce::Path tp; ga.createPath(tp);
@@ -855,13 +884,18 @@ void Panel::paint(juce::Graphics &g)
             g.setGradientFill(ch); g.fillPath(tp);
             g.setColour(Colour(0x60ffffff)); g.strokePath(tp, juce::PathStrokeType(0.6f));
         }
-        g.setFont(bold(15.0f).withExtraKerningFactor(0.18f)); g.setColour(print.withAlpha(0.85f));
-        g.drawText("SZ-96R   MONO SYNTHESIZER", Rectangle<float>(RX, 100, 480, 18), juce::Justification::centredLeft);
-        g.setFont(bold(13.0f).withExtraKerningFactor(0.12f)); g.setColour(print.withAlpha(0.55f));
-        g.drawText(juce::String::fromUTF8("3 OSC  \xc2\xb7  24 dB LADDER  \xc2\xb7  ARP  \xc2\xb7  PARA 8"), Rectangle<float>(RX, 270, 360, 16), juce::Justification::centredLeft);
-        g.drawText(juce::String::fromUTF8("DIGITAL TUNING  \xc2\xb7  SYSEX MEMORY"), Rectangle<float>(RX, 290, 360, 16), juce::Justification::centredLeft);
+        g.setFont(bold(14.0f).italicised().withExtraKerningFactor(0.16f)); g.setColour(print.withAlpha(0.85f));
+        g.drawText("SZ-99X   MONO SYNTHESIZER", Rectangle<float>(RX, 96, 300, 18), juce::Justification::centredLeft);
+        {   /* the badge, red, as the power ratings were printed */
+            Rectangle<float> bd(RX + 300, 95, 120, 20);
+            g.setColour(Colour(0xffd8262a)); g.fillRoundedRectangle(bd, 3.0f);
+            g.setFont(bold(13.0f).italicised()); g.setColour(Colour(0xfff4f4f4));
+            g.drawText("PARA 8 VOICE", bd, juce::Justification::centred);
+        }
+        g.setFont(bold(12.5f).withExtraKerningFactor(0.12f)); g.setColour(print.withAlpha(0.55f));
+        g.drawText(juce::String::fromUTF8("3 OSC  \xc2\xb7  24 dB LADDER  \xc2\xb7  ARP  \xc2\xb7  SYSEX MEMORY"), Rectangle<float>(RX, 300, 360, 16), juce::Justification::centredLeft);
         if (tag.isValid()) {
-            float th = 19.0f, tw = th * (float)tag.getWidth() / (float)tag.getHeight();
+            float th = 17.0f, tw = th * (float)tag.getWidth() / (float)tag.getHeight();
             g.setOpacity(0.85f);
             g.drawImage(tag, Rectangle<float>(RX + 230, 222, tw, th), juce::RectanglePlacement::xLeft);
             g.setOpacity(1.0f);

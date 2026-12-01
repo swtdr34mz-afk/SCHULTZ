@@ -1,7 +1,7 @@
 # SCHULTZ
 
 A mono analogue-modelling synthesizer by **swtdr34mz**, in the spirit of a German rack mono synth of 1996 - its
-front now a 1990s car radio of its own (a backlit LCD, preset keys, a big DATA knob). Its parameters: three oscillators (pulse with PW, saw, triangle; cross modulation and sync),
+front now a late-90s car radio of its own (a multi-colour display, glossy preset keys, a big DATA knob). Its parameters: three oscillators (pulse with PW, saw, triangle; cross modulation and sync),
 a mixer that overdrives the filter, one self-oscillating 24 dB ladder, two envelopes with four trigger modes, two LFOs,
 pitch and cutoff modulation, four mod units (16 sources x 16 destinations), portamento and an arpeggiator with 16
 rhythms. Added: a PARA mode (up to 8 keys through the one filter).

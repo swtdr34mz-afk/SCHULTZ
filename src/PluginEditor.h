@@ -174,10 +174,12 @@ public:
     void storeDialog();
     void programMenu(juce::Component *target = nullptr);
     static juce::Colour orange() { return juce::Colour(0xff5ce8d4); }   /* (the accent: the LCD's backlight) */
-    static juce::Colour lcd() { return juce::Colour(0xff6ff5dc); }
+    static juce::Colour lcd() { return juce::Colour(0xffffb347); }
     int col = 0;                           /* the column the DATA knob edits (the preset keys 1-6) */
     juce::String lcdName(int r, int c, bool alt) const;   /* a column's name on the LCD */
     float spec[16] = {};                   /* the LCD's spectrum bars (the sound's output) */
+    float ringShown = -1e9f;
+    int ringParam = -99;
     /* the panel's clock (ms): the system's; a film sets its own, so the display and the LEDs run in its time */
     std::function<juce::uint32()> clock;
     juce::uint32 now() const { return clock ? clock() : juce::Time::getMillisecondCounter(); }
