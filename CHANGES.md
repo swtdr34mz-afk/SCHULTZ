@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>", each point on one line (the notes go into the Discord post as they are). After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.5.3
+- Fix: the window opens at the size you left it at again. The screen check from the last update shrank it too eagerly; now it only steps in when the window really would not fit on your screen. (Thanks Mywpmusic for the report!)
+
 ## 0.5.2
 The car radio moves on to the late 90s: a piano-black gloss faceplate with a chrome wave, a multi-colour display (amber dot matrix, blue icons, a green-to-red spectrum), glossy pill keys, a black volume-style DATA knob in chrome with a ring of blue segments showing the value. Everything works as in 0.5.0.
 
