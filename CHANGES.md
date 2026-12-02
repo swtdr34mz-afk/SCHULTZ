@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.5.4
 - Behind the scenes: new versions now go out by themselves once a change is merged. <!-- no-announce -->
 
 ## 0.5.3
