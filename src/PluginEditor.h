@@ -169,6 +169,7 @@ public:
     void step(int param, int steps);             /* an encoder's or a drag's steps */
     void setParam(int param, float v);
     void touched(int param);
+    swtd::ParamWatch watch;  /* (controller and automation moves show in the display too) */
     juce::String ledText() const;
     void hostMenu(int param);
     void storeDialog();

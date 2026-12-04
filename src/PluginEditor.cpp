@@ -726,6 +726,7 @@ void Panel::turn(int c, int steps)
 
 void Panel::timerCallback()
 {
+    if (int p = watch.poll(proc); p >= 0 && p < SZ_NPARAM) touched(p);
     blink++;
     if (proc.currentSound() != shownProgram) { shownProgram = proc.currentSound(); edited = false; }
     if (proc.soundArrived.load() != lastArrived) { lastArrived = proc.soundArrived.load(); edited = true; lastTouched = -1; }
