@@ -306,7 +306,11 @@ void sz_note_off(sz_t *k, int note)
     if (arp_on(k)) {
         if (k->nheld == 0) {
             if ((int)k->p[P_AR_ACTIVE] == AA_HOLD) k->latch_fresh = 1;
-            else { k->nlatched = 0; k->arp_first = 0; }
+            else {
+                k->nlatched = 0; k->arp_first = 0;
+                k->gate = 0;                    /* (the note of a patch before the arp came on, held all along: it ends) */
+                for (int s2 = 0; s2 < SZ_PARA; s2++) k->sl[s2].on = 0;
+            }
         } else if ((int)k->p[P_AR_ACTIVE] != AA_HOLD) {
             for (int i = 0; i < k->nlatched; i++)
                 if (k->latched[i] == note) { memmove(&k->latched[i], &k->latched[i + 1], sizeof(int) * (size_t)(k->nlatched - i - 1)); k->nlatched--; break; }
