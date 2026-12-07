@@ -11,7 +11,7 @@ using juce::Rectangle;
 
 namespace {
 constexpr float PI = 3.14159265f;
-const Colour PRINT(0xffeeeeea), DARK(0xff26282c), LED_ON(0xffff7a1e);
+const Colour PRINT(0xffeeeeea), DARK(0xff26282c), LED_ON(0xff36dcf2);
 
 /* the matrix's geometry (panel units, from the photos) */
 /* the matrix's print, a size up from the Pulse's own so it reads at the window's size (users found it too small) */
@@ -143,7 +143,7 @@ void Display::paint(juce::Graphics &g)
     auto r = getLocalBounds().toFloat();
     /* the window: smoked red acrylic, set into the panel */
     g.setColour(Colour(0xff050506)); g.fillRoundedRectangle(r, 2.0f);
-    juce::ColourGradient glass(Colour(0xff1a120a), r.getX(), r.getY(), Colour(0xff0b0806), r.getRight(), r.getBottom(), false);
+    juce::ColourGradient glass(Colour(0xff0a1619), r.getX(), r.getY(), Colour(0xff050b0d), r.getRight(), r.getBottom(), false);
     g.setGradientFill(glass); g.fillRoundedRectangle(r.reduced(2.5f), 1.5f);
     sz_art::sevenSeg(g, r.reduced(13.0f, 12.0f).translated(-3.0f, 0), panel.ledText(), LED_ON);
     /* the reflection over it: the room's light from the top left, faint */
@@ -230,7 +230,7 @@ void Select::paint(juce::Graphics &g)
     shown = v;
     auto r = getLocalBounds().toFloat();
     g.setColour(Colour(0xff040405)); g.fillRoundedRectangle(r, 2.5f);
-    juce::ColourGradient gl(Colour(0xff1a120a), r.getX(), r.getY(), Colour(0xff0b0806), r.getRight(), r.getBottom(), false);
+    juce::ColourGradient gl(Colour(0xff0a1619), r.getX(), r.getY(), Colour(0xff050b0d), r.getRight(), r.getBottom(), false);
     g.setGradientFill(gl); g.fillRoundedRectangle(r.reduced(2.0f), 2.0f);
     auto f = Fonts::get().print(16.0f);
     g.setFont(f);
@@ -635,7 +635,7 @@ static void ledDome(juce::Graphics &g, float cx, float cy, float r, bool on)
     g.setGradientFill(bez); g.fillEllipse(cx - r - 0.9f, cy - r - 0.9f, 2 * r + 1.8f, 2 * r + 1.8f);
     if (on) {
         for (int i = 4; i >= 1; i--) { g.setColour(LED_ON.withAlpha(0.08f)); g.fillEllipse(cx - r - (float)i * 1.6f, cy - r - (float)i * 1.6f, 2 * r + (float)i * 3.2f, 2 * r + (float)i * 3.2f); }
-        juce::ColourGradient lg(Colour(0xffffdcb0), cx - r * 0.3f, cy - r * 0.35f, LED_ON.darker(0.2f), cx + r, cy + r, true);
+        juce::ColourGradient lg(Colour(0xffc8f6ff), cx - r * 0.3f, cy - r * 0.35f, LED_ON.darker(0.2f), cx + r, cy + r, true);
         g.setGradientFill(lg);
     } else {
         juce::ColourGradient lg(Colour(0xff7b6a68), cx - r * 0.3f, cy - r * 0.35f, Colour(0xff2a2324), cx + r, cy + r, true);
