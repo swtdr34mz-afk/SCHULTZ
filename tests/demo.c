@@ -295,10 +295,10 @@ int main(void)
                     int m = total - t > 1024 ? 1024 : total - t;
                     sz_render(w, hl, hr, m);
                     t += m;
-                    if (t > total - SR / 10)
+                    if (t > total - SR * 2)     /* (2 s, not a moment: a latched arp playing random notes - ARP RANDOM - averages out) */
                         for (int i = 0; i < m; i++) s2 += (double)hl[i] * hl[i] + (double)hr[i] * hr[i];
                 }
-                res[pass] = sqrt(s2 / (SR / 5));
+                res[pass] = sqrt(s2 / (SR * 4));
                 sz_free(w);
             }
             double a = res[0], b = res[1];
