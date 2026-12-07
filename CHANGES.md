@@ -8,6 +8,9 @@ Discord post follow.
 
 ## Unreleased
 
+<!-- no-announce -->
+- Mac installer: the VST3 now goes into /Library/Audio/Plug-Ins/VST3/SWTDR34MZ (same as P0RT4L); an older copy right in VST3 is removed, so the DAW does not list it twice.
+
 ## 0.5.11
 - Fix: no more hanging notes when you change the program while holding keys (e.g. to a program with the arpeggiator or unison on, or back). Letting go of the keys now always ends the notes.
 
