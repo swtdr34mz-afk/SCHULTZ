@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: knobs and caps are fully solid - nothing shows through them anymore.
 
 ## 0.6.0
 - The front is back to the rack look of the first versions (with the fader section under it), with cyan LEDs and display. Everything added since stays: the saved window size, STORE and the views, PHONE, tooltips, typing a value.

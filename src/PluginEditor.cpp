@@ -849,6 +849,7 @@ void Panel::paint(juce::Graphics &g)
         float cx = colLeft(c) + 58.0f;
         auto img = sz_art::encoder(ENC_D, c == 0, (juce::uint32)(c * 7919 + 3));
         float size = ENC_D + 24.0f;
+        g.setOpacity(1.0f);   /* (an image takes the last colour's alpha: the part must not be see-through) */
         g.drawImage(img, Rectangle<float>(cx - size * 0.5f, ENC_Y - size * 0.5f + 1.0f, size, size), juce::RectanglePlacement::stretchToFit);
         for (int s = 0; s < 2; s++) {
             float x = cx + (s ? 22.0f : -22.0f), y = ENC_Y + ENC_D * 0.5f + 12.0f;
