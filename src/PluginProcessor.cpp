@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "SwtdWelcome.h"
 #include <cmath>
 
 /* ------------------------------------------------------------------------------- parameters --- */
@@ -49,6 +50,7 @@ SzProcessor::SzProcessor()
             viewScale[i].store(xml ? (float)juce::jlimit(0.4, 2.0, xml->getDoubleAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), D[i])) : D[i]);
         view.store(xml ? juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", 0)) : 0);
     }
+    keepLegacyBank();
     loadUserPresets();
     setupRemote();
 }
@@ -316,6 +318,21 @@ juce::String SzProcessor::soundGroup(int index) const
 juce::File SzProcessor::presetFolder()
 {
     return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ").getChildFile("Presets");
+}
+
+/* the factory is now the INIT PATCH and three SIGNATURE sounds; a player who had SCHULTZ before keeps the old bank,
+ * written once as their own presets into Presets/Legacy (a bank of its own; new players start without it). Their own
+ * presets are never touched. */
+void SzProcessor::keepLegacyBank()
+{
+    bool usedBefore = settingsFile().existsAsFile() || presetFolder().getParentDirectory().isDirectory();
+    if (!welcome::firstRun("SCHULTZ", usedBefore))
+        return;
+    std::vector<float> v((size_t)SZ_NPARAM);
+    for (int k = 0; k < SZ_NLEGACY; k++) {
+        sz_legacy_values(k, v.data());
+        savePresetValues(juce::String(SZ_LEGACY[k].name), v, false, "Legacy");
+    }
 }
 
 void SzProcessor::loadUserPresets()
