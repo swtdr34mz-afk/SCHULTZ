@@ -1042,6 +1042,21 @@ SzEditor::SzEditor(SzProcessor &p) : AudioProcessorEditor(&p), proc(p), panel(p)
         
         return f;
     });
+    if (welcome::pending("SCHULTZ")) {
+        welcome::Card::Info wi;
+        wi.plugin = "SCHULTZ";
+        wi.title = "SCHULTZ";
+        wi.glow = juce::Colour(0xff2fe3ff);
+        for (int i = 1; i < SZ_NPRESETS && i <= 3; i++)
+            { juce::String n(SZ_PRESETS[i].name); wi.signature.add(n.startsWith("SIG ") ? n.substring(4) : n); }
+        welcomeCard = std::make_unique<welcome::Card>(wi);
+        welcomeCard->onClose = [sp = juce::Component::SafePointer<SzEditor>(this)] {
+            if (sp != nullptr)
+                sp->welcomeCard.reset();
+        };
+        addAndMakeVisible(*welcomeCard);
+        welcomeCard->setBounds(getLocalBounds());
+    }
 }
 void SzEditor::limits()
 {
@@ -1065,6 +1080,8 @@ void SzEditor::setView(int v)
 SzEditor::~SzEditor() { proc.rememberView(); }
 void SzEditor::resized()
 {
+    if (welcomeCard != nullptr)
+        welcomeCard->setBounds(getLocalBounds());
     float s = (float)getWidth() / (float)sz_ui::Panel::W;
     auto a = viewArea(proc.view.load());
     int barH = (int)std::lround(sz_ui::Bar::H * s);

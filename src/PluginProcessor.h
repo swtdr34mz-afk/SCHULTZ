@@ -53,6 +53,7 @@ public:
     std::vector<UserPreset> userPresets;
     static juce::File presetFolder();
     void loadUserPresets();
+    void keepLegacyBank();
     int savePreset(const juce::String &name);
     int savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload = true, const juce::String &bank = {});
 

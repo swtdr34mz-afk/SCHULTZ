@@ -141,7 +141,7 @@ static const sz_set_t S_SNARE[] = {
     MU(1, MS_ENV2, 40, MD_O1_PITCH), E2(0, 44, 0, 40), E };
 
 #define P_(n, c, s) { n, c, s }
-const sz_preset_t SZ_PRESETS[] = {
+const sz_preset_t SZ_LEGACY[] = {
     P_("INIT", "INIT", S_INIT),
     P_("SCHULTZ BASS", "BASS", S_PULSEBASS), P_("DRIVE BASS", "BASS", S_DRIVEBASS), P_("SWEEP BASS", "BASS", S_SWEEPBASS), P_("ACID SLIDE", "BASS", S_ACID),
     P_("SUB TRI", "BASS", S_SUB), P_("SYNC BASS", "BASS", S_SYNCBASS), P_("XMOD BASS", "BASS", S_XMODBASS),
@@ -158,11 +158,27 @@ const sz_preset_t SZ_PRESETS[] = {
     P_("DRONE", "FX", S_DRONE),
     P_("KICK", "PERC", S_KICK), P_("SNARE", "PERC", S_SNARE),
 };
-const int SZ_NPRESETS = (int)(sizeof SZ_PRESETS / sizeof SZ_PRESETS[0]);
+const int SZ_NLEGACY = (int)(sizeof SZ_LEGACY / sizeof SZ_LEGACY[0]);
 
-void sz_preset_values(int i, float *out)
+void sz_legacy_values(int i, float *out)
 {
     for (int p = 0; p < SZ_NPARAM; p++) out[p] = SZ_PARAMS[p].def;
-    if (i < 0 || i >= SZ_NPRESETS) return;
-    for (const sz_set_t *s = SZ_PRESETS[i].set; s->p >= 0; s++) out[s->p] = s->v;
+    if (i < 0 || i >= SZ_NLEGACY) return;
+    for (const sz_set_t *s = SZ_LEGACY[i].set; s->p >= 0; s++) out[s->p] = s->v;
+}
+
+/* the factory: the INIT PATCH and three SIGNATURE sounds to learn from (PARA PAD pad, PARA STAB poly, SCHULTZ BASS bass) -
+ * the rest is the player's to make. LEGACY (SZ_LEGACY): the old bank, kept as their own programs for players who had it
+ * (written once to a Legacy folder), for the MPC and the tests. */
+const sz_preset_t SZ_PRESETS[] = {
+    P_("INIT PATCH", "INIT", S_INIT),
+    P_("PARA PAD", "SIGNATURE", S_PARAPAD),
+    P_("PARA STAB", "SIGNATURE", S_PARASTAB),
+    P_("SCHULTZ BASS", "SIGNATURE", S_PULSEBASS),
+};
+const int SZ_NPRESETS = 4;
+static const int SZ_PICK[4] = {0, 25, 22, 1};
+void sz_preset_values(int i, float *out)
+{
+    sz_legacy_values(SZ_PICK[i < 0 || i >= 4 ? 0 : i], out);
 }
