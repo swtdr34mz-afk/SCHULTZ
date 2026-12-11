@@ -12,6 +12,7 @@
  * them. Drawn at 2000 x 362 and scaled to the window. */
 #pragma once
 #include "TipsText.h"
+#include "ManualText.h"
 #include "PluginProcessor.h"
 #include "SwtdWelcome.h"
 
