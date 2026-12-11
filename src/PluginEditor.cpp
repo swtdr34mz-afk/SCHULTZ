@@ -4,6 +4,7 @@
 #include "BinaryData.h"
 #include "Art.h"
 #include <cmath>
+#include "SwtdFolder.h"
 
 using namespace sz_ui;
 using juce::Colour;
@@ -978,7 +979,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     int b = -1;
     for (int i = 0; i < NB; i++) if (box(i).contains(e.position)) b = i;
     int n = proc.numSounds();
-    auto folder = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ");
+    auto folder = swtd::folder::of("SCHULTZ");
     switch (b) {
     case B_PREV: proc.loadSound((proc.currentSound() + n - 1) % n); break;
     case B_NEXT: proc.loadSound((proc.currentSound() + 1) % n); break;

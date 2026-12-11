@@ -5,6 +5,7 @@
 #include "PluginEditor.h"
 #include "SwtdWelcome.h"
 #include <cmath>
+#include "SwtdFolder.h"
 
 /* ------------------------------------------------------------------------------- parameters --- */
 juce::String szValueText(int i, float v)
@@ -46,7 +47,7 @@ SzProcessor::SzProcessor()
     engine = sz_new(44100.0f);
     {   /* the view and its sizes last used (a new instance opens as the last one closed) */
         static const float D[NVIEW] = { 0.85f, 1.0f, 1.0f };
-        auto xml = juce::XmlDocument::parse(juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ").getChildFile("settings.xml"));
+        auto xml = juce::XmlDocument::parse(swtd::folder::of("SCHULTZ").getChildFile("settings.xml"));
         for (int i = 0; i < NVIEW; i++)
             viewScale[i].store(xml ? (float)juce::jlimit(0.4, 2.0, xml->getDoubleAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), D[i])) : D[i]);
         view.store(xml ? juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", 0)) : 0);
@@ -88,7 +89,7 @@ void SzProcessor::setupRemote()
 /* the view and its sizes last used, in Documents/SCHULTZ/settings.xml (beside the presets) */
 static juce::File settingsFile()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ").getChildFile("settings.xml");
+    return swtd::folder::of("SCHULTZ").getChildFile("settings.xml");
 }
 void SzProcessor::rememberView()
 {
@@ -318,7 +319,7 @@ juce::String SzProcessor::soundGroup(int index) const
 
 juce::File SzProcessor::presetFolder()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("SCHULTZ").getChildFile("Presets");
+    return swtd::folder::of("SCHULTZ").getChildFile("Presets");
 }
 
 /* the factory is now the INIT PATCH and three SIGNATURE sounds; a player who had SCHULTZ before keeps the old bank,
