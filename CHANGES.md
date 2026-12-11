@@ -7,7 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
-- Mac: the standalone app no longer crashes when you press "Bluetooth MIDI" in the Audio/MIDI settings - macOS now asks once for Bluetooth access and Bluetooth MIDI devices work
+- Mac: the standalone app no longer crashes when you press "Bluetooth MIDI" in the Audio/MIDI settings - macOS now asks once for Bluetooth access and Bluetooth MIDI devices work <!-- no-announce -->
 
 ## 0.7.0
 - A fresh start: the factory is now the INIT PATCH plus three SIGNATURE sounds to learn from - PARA PAD (pad), PARA STAB (poly) and SCHULTZ BASS (bass). SCHULTZ is an instrument to learn, not a preset dispenser
