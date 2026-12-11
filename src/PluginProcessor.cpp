@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
 #include "PluginProcessor.h"
+#include "SwtdPresets.h"
 #include "PluginEditor.h"
 #include "SwtdWelcome.h"
 #include <cmath>
@@ -340,12 +341,9 @@ void SzProcessor::loadUserPresets()
     userPresets.clear();
     float def[SZ_NPARAM];
     sz_preset_values(0, def);
-    auto read = [&](const juce::File &dir, const juce::String &bank) {
-        auto files = dir.findChildFiles(juce::File::findFiles, false, "*.schultz");
-        files.sort();
-        for (auto &f : files)
+    auto read = [&](const juce::File &f, const juce::String &bank) {
             if (auto xml = juce::XmlDocument::parse(f)) {
-                if (!xml->hasTagName("SCHULTZPRESET")) continue;
+                if (!xml->hasTagName("SCHULTZPRESET")) return;
                 UserPreset u;
                 u.name = xml->getStringAttribute("name", f.getFileNameWithoutExtension());
                 u.bank = bank;
@@ -355,10 +353,9 @@ void SzProcessor::loadUserPresets()
                 userPresets.push_back(std::move(u));
             }
     };
-    read(presetFolder(), {});   /* the user's own: USER */
-    auto banks = presetFolder().findChildFiles(juce::File::findDirectories, false);
-    banks.sort();
-    for (auto &d : banks) read(d, d.getFileName().toUpperCase());   /* each folder: a bank of its own */
+    /* the user's own (USER) first, then each folder as a bank of its own (any depth), Legacy last */
+    for (auto &e : swtd::presets::scan(presetFolder(), "*.schultz"))
+        read(e.file, e.category.toUpperCase());
 }
 
 int SzProcessor::savePreset(const juce::String &name)
