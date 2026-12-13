@@ -5,12 +5,8 @@
 
 static const swtd::TipText kTips[] = {
     { "BAR STORE", u8"Save your sound." },
-    { "BAR LOAD SYX", u8"Load sounds from the real hardware." },
-    { "LOAD SYX", u8"Load sounds from the real hardware." },
     { "BAR MID", u8"Load sounds from the real hardware." },
     { "MID", u8"Load sounds from the real hardware." },
-    { "BAR SAVE AS SYX", u8"Write your sound as a program dump." },
-    { "SAVE AS SYX", u8"Write your sound as a program dump." },
     { "BAR A A+", u8"Window size." },
     { "A A+", u8"Window size." },
     { "RACK MODE", u8"Next row (Shift: back). Or click a row." },

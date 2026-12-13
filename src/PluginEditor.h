@@ -196,8 +196,7 @@ private:
     int lastMidi = 0, lastArrived = 0;
 };
 
-/* the bar above the front: the sound (its number and name, a click lists them, the arrows step), STORE, the hardware's
-   SysEx (.syx / .mid in, .syx out), the size (A- A+) and the view (the whole front, only the rack, only the faders) */
+/* the bar above the front: the sound (its number and name, a click lists them, the arrows step), STORE, the size (A- A+) and the view (the whole front, only the rack, only the faders) */
 class Bar : public juce::Component, private juce::Timer
 {
 public:
@@ -210,7 +209,7 @@ public:
     std::function<void(int)> onView;            /* a view picked */
     std::function<void(float)> onSize;          /* A- / A+ */
 private:
-    enum { B_PREV, B_NEXT, B_PROG, B_STORE, B_IMPORT, B_EXPORT, B_SMALLER, B_BIGGER, B_FULL, B_RACK, B_FADERS, NB };
+    enum { B_PREV, B_NEXT, B_PROG, B_STORE, B_SMALLER, B_BIGGER, B_FULL, B_RACK, B_FADERS, NB };
     juce::Rectangle<float> box(int b) const;
     juce::String text(int b) const;
     void timerCallback() override;

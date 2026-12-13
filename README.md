@@ -48,10 +48,7 @@ der große **DATA**-Knopf dreht ihn.
   lange Listen wie Quellen, Ziele und Clock (Klick: Liste, Mausrad: weiter). Rechtsklick: das Menü der DAW. Front und
   Fader zeigen immer dieselben Werte.
 - **Die Leiste oben:** ◀ ▶ Programm zurück / vor, Klick auf den Namen: alle Programme als Liste, **STORE** speichert
-  den Sound, **LOAD .SYX / .MID** lädt Sounds der Hardware (Program Dumps als SysEx- oder MIDI-Datei: ein Sound wird
-  sofort gespielt, mehrere werden zu einer Bank: ein eigener Ordner in `Dokumente/SCHULTZ/Presets` und eine eigene
-  Gruppe in der Liste; jeder Ordner dort ist eine Bank, die eigenen Sounds bleiben unter USER), **SAVE AS .SYX** schreibt den Sound als Program
-  Dump (für die Hardware oder zum Teilen). Program Dumps, die per MIDI ankommen, werden ebenfalls gespielt.
+  den Sound (die eigenen Sounds stehen unter USER, jeder Ordner in `Dokumente/SCHULTZ/Presets` ist eine Bank).
 - **Ansicht:** **FULL** (Front und Fader), **RACK** (nur die Radio-Front) oder **FADERS** (nur die
   Fader – dann darf das Fenster größer sein). Jede Ansicht merkt sich ihre eigene Größe.
 - **Fenstergröße:** **A- / A+** in der Leiste oder an der Ecke ziehen (40–200 %); sie wird mit dem Projekt gespeichert.
