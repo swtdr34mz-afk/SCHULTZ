@@ -610,8 +610,8 @@ void sz_render(sz_t *k, float *L, float *R, int n)
                 q->c = fabsf(dd) <= st ? q->t : q->c + (dd > 0 ? st : -st);
             }
             for (int o = 0; o < 3; o++) {
-                const float a = 2.0f * PI_F * 0.5f * dt;
-                q->drift[o][0] += (rndf(&k->seed) * 7.0f - q->drift[o][0]) * a;
+                const float a = 2.0f * PI_F * 0.2f * dt;   /* (slower, as OBERBUERGERMEISTER: never a jitter) */
+                q->drift[o][0] += (rndf(&k->seed) * 11.0f - q->drift[o][0]) * a;
                 q->drift[o][1] += (q->drift[o][0] - q->drift[o][1]) * a;
             }
         }
