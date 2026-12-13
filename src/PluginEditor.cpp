@@ -914,7 +914,7 @@ static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections
 /* -------------------------------------------------------------------------------------- bar --- */
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = { { 14, 50 }, { 68, 50 }, { 126, 470 }, { 610, 110 }, { 736, 210 }, { 962, 170 },
+    static const float X[NB][2] = { { 14, 50 }, { 68, 50 }, { 126, 880 }, { 1020, 110 },
                                     { 1336, 56 }, { 1398, 56 }, { 1578, 116 }, { 1700, 116 }, { 1822, 164 } };
     return { X[b][0], 7.0f, X[b][1], (float)H - 14.0f };
 }
@@ -924,8 +924,6 @@ juce::String Bar::text(int b) const
     case B_PREV: return juce::String::fromUTF8("\xe2\x97\x80");
     case B_NEXT: return juce::String::fromUTF8("\xe2\x96\xb6");
     case B_STORE: return "STORE";
-    case B_IMPORT: return "LOAD .SYX / .MID";
-    case B_EXPORT: return "SAVE AS .SYX";
     case B_SMALLER: return "A-";
     case B_BIGGER: return "A+";
     case B_FULL: return "FULL";
@@ -985,26 +983,6 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_NEXT: proc.loadSound((proc.currentSound() + 1) % n); break;
     case B_PROG: panel.programMenu(this); break;
     case B_STORE: panel.storeDialog(); break;
-    case B_IMPORT:
-        chooser = std::make_unique<juce::FileChooser>("Load sounds (SysEx program dumps)", folder, "*.syx;*.mid;*.midi");
-        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser &fc) {
-            auto f = fc.getResult();
-            if (f == juce::File()) return;
-            auto msg = proc.importDumps(f);
-            if (msg.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "LOAD", msg);
-        });
-        break;
-    case B_EXPORT: {
-        auto name = juce::File::createLegalFileName(proc.soundName(proc.currentSound()).trim());
-        chooser = std::make_unique<juce::FileChooser>("Save the sound as SysEx", folder.getChildFile((name.isEmpty() ? "SCHULTZ" : name) + ".syx"), "*.syx");
-        chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser &fc) {
-            auto f = fc.getResult();
-            if (f == juce::File()) return;
-            if (!proc.exportSysex(f.withFileExtension("syx")))
-                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "SAVE AS .SYX", "Could not write " + f.getFullPathName());
-        });
-        break;
-    }
     case B_SMALLER: if (onSize) onSize(-0.1f); break;
     case B_BIGGER: if (onSize) onSize(0.1f); break;
     case B_FULL: case B_RACK: case B_FADERS: if (onView) onView(b - B_FULL); break;

@@ -57,11 +57,6 @@ public:
     int savePreset(const juce::String &name);
     int savePresetValues(const juce::String &name, const std::vector<float> &v, bool reload = true, const juce::String &bank = {});
 
-    /* the hardware's sounds: SysEx (.syx) or MIDI files (.mid) with program dumps, in; the sound as a .syx, out.
-       One sound is loaded to be played (Store keeps it); several become a bank: a folder of their own in Presets,
-       named after the file (loading the same file again replaces it) */
-    juce::String importDumps(const juce::File &f);
-    bool exportSysex(const juce::File &f);
     void applyValues(const std::vector<float> &v);
     std::atomic<int> soundArrived{0};          /* (a dump came in: the display shows E.) */
 

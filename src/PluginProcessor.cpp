@@ -141,17 +141,6 @@ void SzProcessor::handleMidi(const juce::MidiMessage &m)
         else if (cc == 120 || cc == 123) sz_all_off(engine);
         else sz_cc(engine, cc, (float)v / 127.0f);   /* (1 mod wheel, 2 breath, CONTROL X, 74 around the CUTOFF knob) */
     } else if (m.isAllNotesOff()) sz_all_off(engine);
-    else if (m.isSysEx()) {   /* a program dump from the hardware (or a librarian): it becomes the sound being played */
-        auto *d = m.getRawData();
-        int n = m.getRawDataSize();
-        if (n >= SZ_SYSEX_LEN && d[1] == 0x3E && d[2] == 0x0B) {
-            const juce::SpinLock::ScopedTryLockType lock(dumpLock);
-            if (lock.isLocked()) {
-                for (int i = 0; i < SZ_NPARAM; i++) dumpIn[(size_t)i] = raw[(size_t)i]->load();
-                if (sz_sysex_decode(d, n, dumpIn.data()) >= 0) { dumpWaiting = true; triggerAsyncUpdate(); }
-            }
-        }
-    }
 }
 
 void SzProcessor::handleAsyncUpdate()
@@ -174,72 +163,6 @@ void SzProcessor::applyValues(const std::vector<float> &v)
         p->endChangeGesture();
     }
     soundArrived.store(soundArrived.load() + 1);
-}
-
-/* ------------------------------------------------------------------------------ SysEx files --- */
-static void collectDumps(const juce::File &f, std::vector<std::vector<juce::uint8>> &out)
-{
-    juce::MemoryBlock mb;
-    if (!f.loadFileAsData(mb)) return;
-    auto *d = (const juce::uint8 *)mb.getData();
-    size_t n = mb.getSize();
-    if (n >= 4 && d[0] == 'M' && d[1] == 'T' && d[2] == 'h' && d[3] == 'd') {   /* a MIDI file: its SysEx events */
-        juce::MemoryInputStream in(mb, false);
-        juce::MidiFile mf;
-        if (!mf.readFrom(in)) return;
-        for (int t = 0; t < mf.getNumTracks(); t++)
-            for (auto *e : *mf.getTrack(t))
-                if (e->message.isSysEx()) {
-                    auto *r = e->message.getRawData();
-                    out.emplace_back(r, r + e->message.getRawDataSize());
-                }
-        return;
-    }
-    for (size_t i = 0; i < n; i++)   /* raw SysEx: every F0 .. F7 */
-        if (d[i] == 0xF0) {
-            size_t j = i + 1;
-            while (j < n && d[j] != 0xF7) j++;
-            if (j < n) out.emplace_back(d + i, d + j + 1);
-            i = j;
-        }
-}
-
-juce::String SzProcessor::importDumps(const juce::File &f)
-{
-    std::vector<std::vector<juce::uint8>> msgs;
-    collectDumps(f, msgs);
-    std::vector<std::vector<float>> sounds;
-    std::vector<float> cur((size_t)SZ_NPARAM);
-    for (int i = 0; i < SZ_NPARAM; i++) cur[(size_t)i] = value(i);
-    for (auto &m : msgs) {
-        auto v = cur;
-        if (sz_sysex_decode(m.data(), (int)m.size(), v.data()) >= 0) sounds.push_back(std::move(v));
-    }
-    if (sounds.empty()) return "No SCHULTZ / Pulse sounds in this file (it needs program dumps: F0 3E 0B ...).";
-    if (sounds.size() == 1) { applyValues(sounds[0]); return {}; }
-    auto base = f.getFileNameWithoutExtension().toUpperCase().retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_").trim().substring(0, 15).trim();
-    if (base.isEmpty()) base = "SYSEX";
-    auto folder = presetFolder().getChildFile(base);
-    if (folder.isDirectory())   /* (the same bank again: its old files go) */
-        for (auto &old : folder.findChildFiles(juce::File::findFiles, false, "*.schultz")) old.deleteFile();
-    for (size_t i = 0; i < sounds.size(); i++) {
-        auto name = base + " " + juce::String((int)i + 1).paddedLeft('0', 2);
-        if (savePresetValues(name, sounds[i], false, base) < 0) return "Could not save the sounds in " + folder.getFullPathName();
-    }
-    loadUserPresets();
-    for (int i = 0; i < (int)userPresets.size(); i++)
-        if (userPresets[(size_t)i].bank == base) { loadSound(SZ_NPRESETS + i); break; }
-    return juce::String((int)sounds.size()) + " sounds loaded as the bank " + base + " (in the list under " + base + ").";
-}
-
-bool SzProcessor::exportSysex(const juce::File &f)
-{
-    float v[SZ_NPARAM];
-    for (int i = 0; i < SZ_NPARAM; i++) v[i] = value(i);
-    unsigned char m[SZ_SYSEX_LEN];
-    sz_sysex_encode(v, 0, m);
-    f.deleteFile();
-    return f.replaceWithData(m, SZ_SYSEX_LEN);
 }
 
 void SzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
