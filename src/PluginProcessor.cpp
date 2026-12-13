@@ -128,6 +128,9 @@ void SzProcessor::sendParams(bool all)
 /* ------------------------------------------------------------------------------------ MIDI --- */
 void SzProcessor::handleMidi(const juce::MidiMessage &m)
 {
+    /* a learned CC comes first (the fixed CCs below skip it); an MPE note's own CCs stay the note's */
+    if (midiLearn.handle(m, *this, false))
+        return;
     if (m.isNoteOn()) midiSeen.store(midiSeen.load() + 1);
     if (m.isNoteOn()) sz_note_on(engine, m.getNoteNumber(), m.getFloatVelocity());
     else if (m.isNoteOff()) sz_note_off(engine, m.getNoteNumber());
@@ -314,6 +317,7 @@ int SzProcessor::savePresetValues(const juce::String &name, const std::vector<fl
 void SzProcessor::getStateInformation(juce::MemoryBlock &dest)
 {
     auto state = apvts.copyState();
+    midiLearn.save(state, *this);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     xml->setAttribute("program", sound);
     xml->setAttribute("soundName", soundName(sound));
@@ -340,7 +344,9 @@ void SzProcessor::setStateInformation(const void *data, int size)
         auto a = i == 0 ? juce::String("uiScale") : "uiScale" + juce::String(i);
         viewScale[i].store((float)juce::jlimit(0.4, 2.0, xml->getDoubleAttribute(a, (double)viewScale[i].load())));
     }
-    apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    auto mlState = juce::ValueTree::fromXml(*xml);
+    midiLearn.load(mlState, *this);
+    apvts.replaceState(mlState);
 }
 
 juce::AudioProcessorEditor *SzProcessor::createEditor() { return new SzEditor(*this); }

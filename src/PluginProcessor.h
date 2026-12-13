@@ -7,12 +7,15 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "schultz.h"
+#include "SwtdMidiLearn.h"
 #include "presets.h"
 #include "SwtdRemote.h"
 
-class SzProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class SzProcessor : public juce::AudioProcessor, private juce::AsyncUpdater, public swtd::MidiLearnHost
 {
 public:
+    swtd::MidiLearn midiLearn;                   /* the plugin's own MIDI learn (saved with the project) */
+    swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
     SzProcessor();
     ~SzProcessor() override;
 
