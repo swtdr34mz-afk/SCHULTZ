@@ -172,7 +172,6 @@ void SzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
 {
     juce::ScopedNoDenormals noDenormals;
     int n = buffer.getNumSamples();
-    keyboardState.processNextMidiBuffer(midi, 0, n, true);
     sendParams(false);
     sz_offline(engine, isNonRealtime() ? 1 : 0);
     {
