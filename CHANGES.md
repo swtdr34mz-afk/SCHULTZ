@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: presets you moved or deleted (e.g. the Legacy folder) no longer come back on the next start or update. <!-- no-announce -->
 
 ## 0.7.10
 - Sound: more analogue - the oscillators drift slower and smoother like real VCOs (a gentle wander instead of a wobble). <!-- no-announce -->
