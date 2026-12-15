@@ -1013,6 +1013,7 @@ SzEditor::SzEditor(SzProcessor &p) : AudioProcessorEditor(&p), proc(p), panel(p)
     setView(proc.view.load());
     help.withManual(kManual, juce::String::fromUTF8("SCHULTZ"));
     addAndMakeVisible(help);
+    resized();   /* place the ? + Ko-fi now that they have their parent */
     swtd::fitToScreen(*this);   /* never larger than the screen it opens on */
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         juce::ignoreUnused(c, pt);
