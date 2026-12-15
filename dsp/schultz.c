@@ -7,6 +7,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef RES_TOP_CUT
+#define RES_TOP_CUT 0.4f
+#endif
 
 #define PI_F 3.14159265f
 #define MAXOS 8
@@ -631,6 +634,11 @@ void sz_render(sz_t *k, float *L, float *R, int n)
         float hz = clampf(mtof(clampf(semis, -10.0f, 136.0f)), 8.0f, 0.42f * k->osr);
         float gc = 1.0f - expf(-2.0f * PI_F * hz * odt);
         float kres = 1.52f * clampf((P[P_RES] + d[MD_RES]) / 127.0f, 0, 1);
+        {   /* the resonance gives out towards the very top, as an analogue filter's does: no piercing whistle with
+             * CUTOFF and RESONANCE all the way up (from 10 kHz to 17.5 kHz; below as before) */
+            float tt = clampf((log2f(hz) - 13.29f) * (1.0f / 0.81f), 0, 1);
+            kres *= 1.0f - RES_TOP_CUT * tt * (2.0f - tt);
+        }
 
         float dts[SZ_PARA][3];
         for (int s = 0; s < SZ_PARA; s++) {
