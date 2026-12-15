@@ -1063,12 +1063,10 @@ void SzEditor::resized()
     float s = (float)getWidth() / (float)sz_ui::Panel::W;
     auto a = viewArea(proc.view.load());
     int barH = (int)std::lround(sz_ui::Bar::H * s);
-    {   /* the "?": right beside PHONE (on the rack), the same place in every plugin; FADERS (no rack): top right */
-        const float d = 30.0f * s;
-        if (a.getY() == 0)
-            help.setBounds(juce::Rectangle<float>(d, d).withCentre({ (1806.0f + 110.0f + 9.0f) * s + d * 0.5f, (float)barH + (286.0f + 15.0f) * s }).toNearestInt());
-        else
-            help.place(0.982f, -0.018f, 0.022f);
+    {   /* the "?" + Ko-fi: in the top bar, centred in the gap between STORE (ends at 1130) and SIZE (starts ~1288),
+           level with the buttons - the same place in every view */
+        const float PW = (float)sz_ui::Panel::W;
+        help.place(1189.5f / PW, -25.0f / PW, 30.0f / PW);
         help.toFront(false);
     }
     bar.setTransform(juce::AffineTransform::scale(s));
