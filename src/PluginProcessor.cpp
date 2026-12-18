@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
 #include "PluginProcessor.h"
+#include "SwtdGesture.h"
 #include "SwtdPresets.h"
 #include "PluginEditor.h"
 #include "SwtdWelcome.h"
@@ -161,9 +162,9 @@ void SzProcessor::applyValues(const std::vector<float> &v)
 {
     for (int i = 0; i < SZ_NPARAM; i++) {
         auto *p = params[(size_t)i];
-        p->beginChangeGesture();
+        swtd::gestureBegin(p);
         p->setValueNotifyingHost(p->convertTo0to1(juce::jlimit(sz_param_min(i), sz_param_max(i), v[(size_t)i])));
-        p->endChangeGesture();
+        swtd::gestureEnd(p);
     }
     soundArrived.store(soundArrived.load() + 1);
 }
