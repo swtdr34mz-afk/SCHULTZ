@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.3
 - New: the preset menu opens your sound folder (Explorer, Finder or file manager) and imports sounds: .schultz files or a .zip of them. <!-- no-announce -->
 
 ## 1.2
