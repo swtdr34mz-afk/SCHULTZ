@@ -506,7 +506,7 @@ void Panel::programMenu(juce::Component *target)
     m.addItem(900091, "Open sound folder");
     m.addItem(900092, "Import sounds... (.schultz files or a .zip)");
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target ? target : (juce::Component *)&display), [this](int r) {
-        if (r == 900091) { pfio::open(&proc->presetFolder()); return; }
+        if (r == 900091) { pfio::open(proc.presetFolder()); return; }
         if (r == 900092) {
             auto *pr = &proc;
             pfio::choose(*this, pr->presetFolder(), ".schultz", "sound", [pr] { pr->loadUserPresets(); }, true);
