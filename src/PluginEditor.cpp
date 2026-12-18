@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (SCHULTZ) */
 #include "PluginEditor.h"
 #include "PatchFolderIO.h"
+#include "SwtdGesture.h"
 #include "SwtdMidiLearn.h"
 #include "BinaryData.h"
 #include "Art.h"
@@ -83,7 +84,7 @@ void Encoder::mouseDown(const juce::MouseEvent &e)
     int p = panel.paramAt(panel.row, col, panel.shift);
     if (menu) { if (p >= 0) panel.hostMenu(p); return; }
     dragParam = p; acc = 0; lastY = (float)e.position.y;
-    if (p >= 0) { panel.proc.param(p)->beginChangeGesture(); panel.touched(p); }
+    if (p >= 0) { swtd::gestureBegin(panel.proc.param(p)); panel.touched(p); }
     else if (p == -2) panel.touched(-2);
 }
 void Encoder::mouseDrag(const juce::MouseEvent &e)
@@ -99,7 +100,7 @@ void Encoder::mouseDrag(const juce::MouseEvent &e)
 }
 void Encoder::mouseUp(const juce::MouseEvent &)
 {
-    if (!menu && dragParam >= 0) panel.proc.param(dragParam)->endChangeGesture();
+    if (!menu && dragParam >= 0) swtd::gestureEnd(panel.proc.param(dragParam));
     dragParam = -1; menu = false;
 }
 void Encoder::mouseDoubleClick(const juce::MouseEvent &e)
@@ -109,18 +110,18 @@ void Encoder::mouseDoubleClick(const juce::MouseEvent &e)
     if (p < 0) return;
     float def[SZ_NPARAM];
     sz_preset_values(0, def);
-    panel.proc.param(p)->beginChangeGesture();
+    swtd::gestureBegin(panel.proc.param(p));
     panel.setParam(p, def[p]);
-    panel.proc.param(p)->endChangeGesture();
+    swtd::gestureEnd(panel.proc.param(p));
 }
 void Encoder::mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w)
 {
     if (w.deltaY == 0.0f) return;
     int p = panel.paramAt(panel.row, col, panel.shift);
-    int st = w.deltaY > 0 ? 1 : -1;
-    if (p >= 0) panel.proc.param(p)->beginChangeGesture();
+    int st = swtd::wheelSteps(this, w);
+    if (p >= 0) (void) 0;
     panel.step(p, st);
-    if (p >= 0) panel.proc.param(p)->endChangeGesture();
+    if (p >= 0) swtd::gestureTouch(this, panel.proc.param(p));
     angle += (float)st * 0.21f; repaint();
 }
 juce::String Encoder::getTooltip()
@@ -178,7 +179,7 @@ void Fader::mouseDown(const juce::MouseEvent &e)
     menu = e.mods.isPopupMenu();
     if (menu) { panel.hostMenu(prm); return; }
     startV = normOf(prm, panel.proc.value(prm));
-    panel.proc.param(prm)->beginChangeGesture();
+    swtd::gestureBegin(panel.proc.param(prm));
     panel.touched(prm);
 }
 void Fader::mouseDrag(const juce::MouseEvent &e)
@@ -188,20 +189,19 @@ void Fader::mouseDrag(const juce::MouseEvent &e)
     float f = juce::jlimit(0.0f, 1.0f, startV - (float)e.getDistanceFromDragStartY() / sens);
     panel.setParam(prm, sz_param_min(prm) + std::round(f * (sz_param_max(prm) - sz_param_min(prm))));
 }
-void Fader::mouseUp(const juce::MouseEvent &) { if (!menu) panel.proc.param(prm)->endChangeGesture(); menu = false; }
+void Fader::mouseUp(const juce::MouseEvent &) { if (!menu) swtd::gestureEnd(panel.proc.param(prm)); menu = false; }
 void Fader::mouseDoubleClick(const juce::MouseEvent &e)
 {
     if (e.mods.isPopupMenu()) return;
     float def[SZ_NPARAM];
     sz_preset_values(0, def);
-    panel.proc.param(prm)->beginChangeGesture(); panel.setParam(prm, def[prm]); panel.proc.param(prm)->endChangeGesture();
+    swtd::gestureBegin(panel.proc.param(prm)); panel.setParam(prm, def[prm]); swtd::gestureEnd(panel.proc.param(prm));
 }
 void Fader::mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w)
 {
     if (w.deltaY == 0.0f) return;
-    panel.proc.param(prm)->beginChangeGesture();
-    panel.step(prm, w.deltaY > 0 ? 1 : -1);
-    panel.proc.param(prm)->endChangeGesture();
+    panel.step(prm, swtd::wheelSteps(this, w));
+    swtd::gestureTouch(this, panel.proc.param(prm));
 }
 juce::String Fader::getTooltip() { return juce::String(sz_param_info(prm)->name) + ": " + szValueText(prm, panel.proc.value(prm)); }
 
@@ -222,7 +222,7 @@ void LedList::mouseDown(const juce::MouseEvent &e)
 {
     if (e.mods.isPopupMenu()) { panel.hostMenu(prm); return; }
     int i = juce::jlimit(0, (int)names.size() - 1, (int)((e.position.y + 0.5f) / 17.0f));
-    panel.proc.param(prm)->beginChangeGesture(); panel.setParam(prm, (float)i); panel.proc.param(prm)->endChangeGesture();
+    swtd::gestureBegin(panel.proc.param(prm)); panel.setParam(prm, (float)i); swtd::gestureEnd(panel.proc.param(prm));
     repaint();
 }
 juce::String LedList::getTooltip() { return juce::String(sz_param_info(prm)->name) + ": " + szValueText(prm, panel.proc.value(prm)); }
@@ -265,18 +265,17 @@ void Select::mouseDown(const juce::MouseEvent &e)
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [self, d](int r) {
         if (r <= 0 || !self) return;
         int p = self->prm;
-        self->panel.proc.param(p)->beginChangeGesture();
+        swtd::gestureBegin(self->panel.proc.param(p));
         self->panel.setParam(p, (float)(r - 1 + d->min));
-        self->panel.proc.param(p)->endChangeGesture();
+        swtd::gestureEnd(self->panel.proc.param(p));
         self->repaint();
     });
 }
 void Select::mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w)
 {
     if (w.deltaY == 0.0f) return;
-    panel.proc.param(prm)->beginChangeGesture();
-    panel.step(prm, w.deltaY > 0 ? 1 : -1);
-    panel.proc.param(prm)->endChangeGesture();
+    panel.step(prm, swtd::wheelSteps(this, w));
+    swtd::gestureTouch(this, panel.proc.param(prm));
     repaint();
 }
 juce::String Select::getTooltip() { return juce::String(sz_param_info(prm)->name) + ": " + szValueText(prm, panel.proc.value(prm)); }
@@ -555,7 +554,7 @@ void Panel::mouseDown(const juce::MouseEvent &e)
                 int prm = paramAt(r, h->col, alt);
                 if (e.mods.isPopupMenu()) { if (prm >= 0) hostMenu(prm); repaint(); return; }
                 dragParam = prm; dragAcc = 0; dragLast = p.y;
-                if (prm >= 0) { proc.param(prm)->beginChangeGesture(); touched(prm); }
+                if (prm >= 0) { swtd::gestureBegin(proc.param(prm)); touched(prm); }
                 else if (prm == -2) touched(-2);
             }
             repaint();
@@ -575,7 +574,7 @@ void Panel::mouseDrag(const juce::MouseEvent &e)
 }
 void Panel::mouseUp(const juce::MouseEvent &)
 {
-    if (dragParam >= 0) proc.param(dragParam)->endChangeGesture();
+    if (dragParam >= 0) swtd::gestureEnd(proc.param(dragParam));
     dragParam = -1;
 }
 void Panel::mouseDoubleClick(const juce::MouseEvent &e)
@@ -586,7 +585,7 @@ void Panel::mouseDoubleClick(const juce::MouseEvent &e)
         if (p < 0) return;
         float def[SZ_NPARAM];
         sz_preset_values(0, def);
-        proc.param(p)->beginChangeGesture(); setParam(p, def[p]); proc.param(p)->endChangeGesture();
+        swtd::gestureBegin(proc.param(p)); setParam(p, def[p]); swtd::gestureEnd(proc.param(p));
     }
 }
 juce::String Panel::getTooltip()
