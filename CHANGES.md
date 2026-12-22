@@ -7,7 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
-- Sound: a new filter core - the resonance now sings exactly where CUTOFF says, at every QUALITY (up to 1.8 semitones sharp before when opened far), and keeps its level up high; your sounds keep their character.
+- Sound: a new filter core - the resonance now sings exactly where CUTOFF says, at every QUALITY (up to 1.8 semitones sharp before when opened far), and keeps its level up high; your sounds keep their character. <!-- no-announce -->
 
 ## 1.3
 - New: the preset menu opens your sound folder (Explorer, Finder or file manager) and imports sounds: .schultz files or a .zip of them. <!-- no-announce -->
