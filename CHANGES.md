@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- MIDI Learn keeps the channel: the same CC on two channels can drive two controls (CH1 CC45 and CH2 CC45); CCs learned before still answer on every channel <!-- no-announce -->
+- Fix: a knob turned with the mouse wheel just before the window closes no longer loses its automation in the DAW <!-- no-announce -->
 
 ## 1.4
 - Sound: a new filter core - the resonance now sings exactly where CUTOFF says, at every QUALITY (up to 1.8 semitones sharp before when opened far), and keeps its level up high; your sounds keep their character. <!-- no-announce -->
