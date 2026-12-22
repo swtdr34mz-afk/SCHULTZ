@@ -1058,8 +1058,14 @@ void SzEditor::setView(int v)
     ready = false;
     proc.view.store(juce::jlimit(0, SzProcessor::NVIEW - 1, v));
     limits();
-    const float s = juce::jlimit(0.4f, 2.0f, proc.viewScale[proc.view.load()].load());
     auto a = viewArea(proc.view.load());
+    float s = proc.viewScale[proc.view.load()].load();
+    if (s <= 0.0f) {   /* never set: 100 % and 70 % of the screen at most (a DAW puts its own frame round it) */
+        s = 1.0f;
+        if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            s = juce::jmin(s, 0.7f * (float)d->userArea.getWidth() / (float)a.getWidth(), 0.7f * (float)d->userArea.getHeight() / (float)(a.getHeight() + sz_ui::Bar::H));
+    }
+    s = juce::jlimit(0.4f, 2.0f, s);
     ready = true;
     setSize((int)std::lround(a.getWidth() * s), (int)std::lround((a.getHeight() + sz_ui::Bar::H) * s));
     resized();
