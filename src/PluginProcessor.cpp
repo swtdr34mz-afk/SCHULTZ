@@ -47,10 +47,11 @@ SzProcessor::SzProcessor()
     }
     engine = sz_new(44100.0f);
     {   /* the view and its sizes last used (a new instance opens as the last one closed) */
-        static const float D[NVIEW] = { 0.85f, 1.0f, 1.0f };
         auto xml = juce::XmlDocument::parse(swtd::folder::of("SCHULTZ").getChildFile("settings.xml"));
-        for (int i = 0; i < NVIEW; i++)
-            viewScale[i].store(xml ? (float)juce::jlimit(0.4, 2.0, xml->getDoubleAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), D[i])) : D[i]);
+        for (int i = 0; i < NVIEW; i++) {   /* (0: never set - the editor then takes 70 % of the screen at most) */
+            const double s = xml ? xml->getDoubleAttribute(i == 0 ? juce::String("uiScale") : "uiScale" + juce::String(i), 0.0) : 0.0;
+            viewScale[i].store(s > 0.0 ? (float)juce::jlimit(0.4, 2.0, s) : 0.0f);
+        }
         view.store(xml ? juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", 0)) : 0);
     }
     keepLegacyBank();
@@ -96,7 +97,7 @@ void SzProcessor::rememberView()
 {
     juce::XmlElement xml("SCHULTZSETTINGS");
     if (auto old = juce::XmlDocument::parse(settingsFile())) xml = *old;
-    for (int i = 0; i < NVIEW; i++) xml.setAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), (double)viewScale[i].load());
+    for (int i = 0; i < NVIEW; i++) if (viewScale[i].load() > 0.0f) xml.setAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), (double)viewScale[i].load());
     xml.setAttribute("view", view.load());
     settingsFile().getParentDirectory().createDirectory();
     xml.writeTo(settingsFile());
@@ -323,7 +324,7 @@ void SzProcessor::getStateInformation(juce::MemoryBlock &dest)
     xml->setAttribute("soundName", soundName(sound));
     xml->setAttribute("soundGroup", soundGroup(sound));
     xml->setAttribute("view", view.load());
-    for (int i = 0; i < NVIEW; i++) xml->setAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), (double)viewScale[i].load());
+    for (int i = 0; i < NVIEW; i++) if (viewScale[i].load() > 0.0f) xml->setAttribute(i == 0 ? "uiScale" : "uiScale" + juce::String(i), (double)viewScale[i].load());
     copyXmlToBinary(*xml, dest);
 }
 
@@ -342,7 +343,7 @@ void SzProcessor::setStateInformation(const void *data, int size)
     view.store(juce::jlimit(0, NVIEW - 1, xml->getIntAttribute("view", view.load())));
     for (int i = 0; i < NVIEW; i++) {
         auto a = i == 0 ? juce::String("uiScale") : "uiScale" + juce::String(i);
-        viewScale[i].store((float)juce::jlimit(0.4, 2.0, xml->getDoubleAttribute(a, (double)viewScale[i].load())));
+        if (const double s = xml->getDoubleAttribute(a, 0.0); s > 0.0) viewScale[i].store((float)juce::jlimit(0.4, 2.0, s));
     }
     auto mlState = juce::ValueTree::fromXml(*xml);
     midiLearn.load(mlState, *this);
