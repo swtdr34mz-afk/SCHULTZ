@@ -22,6 +22,7 @@ static inline float tanh_f(float x)      /* a cheap tanh (to +-1 by |x| = 3) */
     x = clampf(x, -3.0f, 3.0f);
     return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
 }
+static inline float tanh_g(float x) { return fabsf(x) < 1e-4f ? 1.0f : tanh_f(x) / x; }   /* the same as a gain */
 static inline float blep(float t, float dt)
 {
     if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
@@ -133,7 +134,7 @@ struct sz {
     slot_t sl[SZ_PARA];
     int last_note;
     uint32_t seed;
-    float y[4], fbz, dcx, dcy;
+    float y[4], gprev, dcx, dcy;    /* the ladder's stages and its last coefficient (< 0: none yet) */
     float shz, hpz;                 /* the Pulse's output coupling: bass shelf and low cut */
     float pk[7];
     hb_t hb[3];
@@ -176,6 +177,7 @@ sz_t *sz_new(float sr)
 {
     sz_t *k = (sz_t *)calloc(1, sizeof(sz_t));
     if (!k) return 0;
+    k->gprev = -1.0f;
     k->seed = 0x5C407A11u;
     k->arp_note = -1;
     k->bright = 0.5f;
@@ -359,7 +361,7 @@ void sz_all_off(sz_t *k)
     memset(k->sustained, 0, sizeof k->sustained);
     for (int e = 0; e < 2; e++) { k->env[e].stage = ST_IDLE; k->env[e].lvl = 0; }
     memset(k->y, 0, sizeof k->y);
-    k->fbz = k->dcx = k->dcy = 0;
+    k->gprev = -1.0f; k->dcx = k->dcy = 0;
     k->shz = k->hpz = 0;
     memset(k->hb, 0, sizeof k->hb);
     for (int s = 0; s < SZ_PARA; s++) { k->sl[s].on = 0; k->sl[s].gain = 0; k->sl[s].lp[0] = k->sl[s].lp[1] = k->sl[s].lp[2] = 0; }
@@ -632,7 +634,9 @@ void sz_render(sz_t *k, float *L, float *R, int n)
         float semis = P[P_CUTOFF] + 3.0f + (fk - 60.0f) * P[P_F_KEY] / 32.0f + P[P_F_ENV] / 64.0f * 120.0f * e1 * velf +
                       P[P_F_MOD] * 2.0f * src[(int)k->p[P_F_MODSRC]] + d[MD_CUTOFF] + (k->bright - 0.5f) * 72.0f;
         float hz = clampf(mtof(clampf(semis, -10.0f, 136.0f)), 8.0f, 0.42f * k->osr);
-        float gc = 1.0f - expf(-2.0f * PI_F * hz * odt);
+        /* the ladder's coefficient, prewarped: cutoff and the resonance's pitch stay where the knob says, at every QUALITY */
+        const float gT = tanf(PI_F * hz * odt), g0 = k->gprev < 0.0f ? gT : k->gprev;
+        k->gprev = gT;
         float kres = 1.52f * clampf((P[P_RES] + d[MD_RES]) / 127.0f, 0, 1);
         {   /* the resonance gives out towards the very top, as an analogue filter's does: no piercing whistle with
              * CUTOFF and RESONANCE all the way up (from 10 kHz to 17.5 kHz; below as before) */
@@ -695,16 +699,25 @@ void sz_render(sz_t *k, float *L, float *R, int n)
             }
             /* the mixer's output into the filter: slightly saturated by 40, flowing into total distortion */
             float x = tanh_f(mx * 0.95f + 0.04f) - 0.03998f;
-            /* the ladder: four stages, the feedback from the fourth */
-            float fb = 0.5f * (k->y[3] + k->fbz);
-            k->fbz = k->y[3];
-            float xin = x * 0.75f;
-            float u = tanh_f(xin * (1.0f + 1.1f * kres) - 4.0f * kres * (fb - 0.2f * xin));
-            k->y[0] += gc * (u - k->y[0]); float t0 = tanh_f(k->y[0]);
-            k->y[1] += gc * (t0 - k->y[1]); float t1 = tanh_f(k->y[1]);
-            k->y[2] += gc * (t1 - k->y[2]);
-            k->y[3] += gc * (tanh_f(k->y[2]) - k->y[3]);
-            acc[ss] = k->y[3] * (1.0f + 0.5f * kres) * 1.3f;
+            /* the ladder: four zero-delay one-pole stages, the feedback solved in the same sample. Each transistor pair's
+             * tanh is taken as a gain (tanh(x) / x) from its stage's state; the input's, which works hardest, is solved twice */
+            float gg = g0 + (gT - g0) * ((float)(ss + 1) / (float)os);   /* (the coefficient glides over the sub-samples) */
+            float G = gg / (1.0f + gg), ia = 1.0f / (1.0f + gg);
+            float t1 = tanh_g(k->y[0]), t2 = tanh_g(k->y[1]), t3 = tanh_g(k->y[2]);
+            float xi = x * 0.75f * (1.0f + 1.9f * kres), kq = 4.0f * kres;
+            float S = ia * (k->y[3] + G * t3 * (k->y[2] + G * t2 * (k->y[1] + G * t1 * k->y[0])));
+            float Gp = G * G * G * G * t1 * t2 * t3;
+            float e = xi - kq * (Gp * xi + S) / (1.0f + kq * Gp), t0 = tanh_g(e);
+            e = xi - kq * (Gp * t0 * xi + S) / (1.0f + kq * Gp * t0);
+            float in = tanh_f(e), lp = 0.0f;
+            const float tj[4] = { t1, t2, t3, 1.0f };
+            for (int j = 0; j < 4; j++) {
+                float v = (in - k->y[j]) * G;
+                lp = v + k->y[j];
+                k->y[j] = lp + v;
+                in = lp * tj[j];
+            }
+            acc[ss] = lp * (1.0f + 0.5f * kres) * 1.3f;
         }
         float o;
         if (os == 1) o = acc[0];

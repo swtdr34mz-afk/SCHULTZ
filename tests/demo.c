@@ -76,8 +76,43 @@ static int find(const char *name)
     return 0;
 }
 
+/* the filter's resonance is in tune: at full RESONANCE it sings where CUTOFF says, at every QUALITY */
+static void test_filter_tune(void)
+{
+    static const int Q[4] = { Q_ECO, Q_HIGH, Q_ULTRA, Q_MAX }, C[4] = { 60, 84, 96, 108 };
+    float worst = 0, lo = 9, hi = 0;
+    enum { N = SR };
+    float *l = malloc(sizeof(float) * N * 2), *r = malloc(sizeof(float) * N * 2);
+    for (int q = 0; q < 4; q++) for (int c = 0; c < 4; c++) {
+        sz_t *k = sz_new(SR);
+        sz_param(k, P_QUALITY, Q[q]);
+        sz_param(k, P_MX_O1, 0); sz_param(k, P_MX_O2, 0); sz_param(k, P_MX_O3, 0); sz_param(k, P_MX_NOISE, 1);
+        sz_param(k, P_F_ENV, 0); sz_param(k, P_F_KEY, 0); sz_param(k, P_CUTOFF, C[c]); sz_param(k, P_RES, 127);
+        sz_param(k, P_E2_A, 0); sz_param(k, P_E2_S, 127);
+        sz_note_on(k, 60, 1);
+        sz_render(k, l, r, N * 2);
+        double first = -1, last = 0, sq = 0; int nz = 0;
+        for (int i = N + 1; i < N * 2; i++) {      /* the rising zero crossings: the pitch */
+            sq += (double)l[i] * l[i];
+            if (l[i - 1] < 0 && l[i] >= 0) {
+                last = i - (double)l[i] / (l[i] - l[i - 1]);
+                if (first < 0) first = last; else nz++;
+            }
+        }
+        double hz = nz ? nz * (double)SR / (last - first) : 1, want = 440.0 * pow(2.0, (C[c] + 3 - 69) / 12.0);
+        float ct = (float)fabs(1200.0 * log2(hz / want)), rms = (float)sqrt(sq / N);
+        worst = fmaxf(worst, ct); lo = fminf(lo, rms); hi = fmaxf(hi, rms);
+        sz_free(k);
+    }
+    free(l); free(r);
+    printf("  filter: at most %.0f cents off, level %.3f .. %.3f\n", worst, lo, hi);
+    CHECK(worst < 35.0f, "full RESONANCE sings in tune with CUTOFF at every QUALITY");
+    CHECK(hi < lo * 1.12f, "and equally loud");
+}
+
 int main(void)
 {
+    test_filter_tune();
     CHECK(SZ_NPRESETS == 4, "factory: INIT + 3 SIGNATURE");
     sz_t *k = sz_new(SR);
     int bad = 0;
