@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.4
 - Sound: a new filter core - the resonance now sings exactly where CUTOFF says, at every QUALITY (up to 1.8 semitones sharp before when opened far), and keeps its level up high; your sounds keep their character. <!-- no-announce -->
 
 ## 1.3
