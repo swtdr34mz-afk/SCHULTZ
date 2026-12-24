@@ -631,9 +631,13 @@ void Panel::timerCallback()
         else if (auto *l = dynamic_cast<LedList *>(c.get())) { if (proc.value(l->prm) != l->shown) l->repaint(); }
         else if (auto *se = dynamic_cast<Select *>(c.get())) { if (proc.value(se->prm) != se->shown) se->repaint(); }
     }
-    display.repaint();
-    repaint(juce::Rectangle<int>((int)LEDX - 10, 0, 20, RACK_H));   /* the LEDs (Shift: the row's flashes) */
-    repaint(juce::Rectangle<int>(330, 118, 22, 22));           /* the MIDI LED */
+    /* only what looks different: the display, the LEDs (Shift: the row's flashes), the MIDI LED */
+    if (auto t = ledText(); t != shownText) { shownText = t; display.repaint(); }
+    int lit = 0;
+    for (int r = 0; r < 6; r++) lit |= rowLit(r) ? 1 << r : 0;
+    if (lit != shownLeds) { shownLeds = lit; repaint(juce::Rectangle<int>((int)LEDX - 10, 0, 20, RACK_H)); }
+    const bool midi = now() - midiAt < 90;
+    if (midi != shownMidi) { shownMidi = midi; repaint(juce::Rectangle<int>(330, 118, 22, 22)); }
 }
 
 /* ------------------------------------------------------------------------------------ paint --- */
@@ -657,7 +661,15 @@ static void ledDome(juce::Graphics &g, float cx, float cy, float r, bool on)
 static void paintPalette(juce::Graphics &g, const std::vector<Section> &sections, const std::vector<std::unique_ptr<juce::Component>> &pal,
                          const juce::Image &coat, const juce::Image &grime, int W, int top, int H);
 
+bool Panel::rowLit(int r) const { return r == row && !(shift && (now() / 200) % 2); }
 void Panel::paint(juce::Graphics &g)
+{
+    kept.paint(g, *this, {}, [this](juce::Graphics &q) { paintAll(q); });
+    ledDome(g, 341.0f, 128.0f, 3.2f, now() - midiAt < 90);                 /* the MIDI LED */
+    for (int r = 0; r < 6; r++) ledDome(g, LEDX, rowY(r), 3.6f, rowLit(r));   /* the matrix: the rows' LEDs */
+}
+
+void Panel::paintAll(juce::Graphics &g)
 {
     auto &F = Fonts::get();
     if (!front.isValid()) {
@@ -740,9 +752,6 @@ void Panel::paint(juce::Graphics &g)
             float x = i < 9 ? 622.0f : 690.0f, y = 92.0f + 11.2f * (float)(i < 9 ? i : i - 9);
             g.drawText(DESTS[i], Rectangle<float>(x, y - 0.5f, 110, 12), juce::Justification::left);
         }
-        /* the MIDI LED */
-        bool midi = now() - midiAt < 90;
-        ledDome(g, 341.0f, 128.0f, 3.2f, midi);
         g.setFont(F.print(9.5f)); g.setColour(PRINT);
         g.drawText("MIDI", Rectangle<float>(321, 136, 40, 12), juce::Justification::centred);
     }
@@ -799,8 +808,6 @@ void Panel::paint(juce::Graphics &g)
 
     /* ---- the matrix: the rows' LEDs, the boxes, the print ---- */
     for (int r = 0; r < 6; r++) {
-        bool on = r == row && !(shift && (now() / 200) % 2);
-        ledDome(g, LEDX, rowY(r), 3.6f, on);
     }
     auto boxTop = [](int r) { return rowY(r) - ROWH * 0.5f; };
     for (auto &gr : GROUPS) {

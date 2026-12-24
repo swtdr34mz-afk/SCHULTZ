@@ -16,6 +16,7 @@
 #include "PluginProcessor.h"
 #include "SwtdWelcome.h"
 #include "../common/SwtdPicture.h"
+#include "KeptPanel.h"
 
 juce::String szValueText(int i, float v);
 
@@ -144,6 +145,12 @@ public:
     explicit Panel(SzProcessor &p);
     ~Panel() override;
     void paint(juce::Graphics &) override;
+    void paintAll(juce::Graphics &);
+    bool rowLit(int r) const;
+    KeptPanel kept;
+    juce::String shownText;
+    int shownLeds = -1;
+    bool shownMidi = false;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
     void mouseUp(const juce::MouseEvent &) override;
