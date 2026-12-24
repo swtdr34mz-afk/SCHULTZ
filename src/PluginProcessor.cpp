@@ -113,6 +113,7 @@ bool SzProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
 
 void SzProcessor::prepareToPlay(double sampleRate, int)
 {
+    glide.prepare(sampleRate, params);
     sz_set_rate(engine, (float)sampleRate);
     for (int i = 0; i < SZ_NPARAM; i++) sent[i] = -1.0f;
     sendParams(true);
@@ -123,8 +124,9 @@ void SzProcessor::sendParams(bool all)
 {
     for (int i = 0; i < SZ_NPARAM; i++) {
         float v = raw[(size_t)i]->load();
-        if (all || v != sent[i]) { sz_param(engine, i, v); sent[i] = v; }
+        if (all || v != sent[i]) { if (!glide.to(i, v, all)) sz_param(engine, i, v); sent[i] = v; }
     }
+    glide.settle([&](int i, float v) { sz_param(engine, i, v); });
 }
 
 /* ------------------------------------------------------------------------------------ MIDI --- */
@@ -193,12 +195,16 @@ void SzProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffe
     std::vector<float> tmp;
     if (!r) { tmp.resize((size_t)n); r = tmp.data(); }
     int pos = 0;
+    auto render = [&](int from, int len) {
+        glide.render(len, [&](int i, float v) { sz_param(engine, i, v); },
+                     [&](int at, int k) { sz_render(engine, l + from + at, r + from + at, k); });
+    };
     for (const auto meta : midi) {
         int at = juce::jlimit(0, n, meta.samplePosition);
-        if (at > pos) { sz_render(engine, l + pos, r + pos, at - pos); pos = at; }
+        if (at > pos) { render(pos, at - pos); pos = at; }
         handleMidi(meta.getMessage());
     }
-    if (pos < n) sz_render(engine, l + pos, r + pos, n - pos);
+    if (pos < n) render(pos, n - pos);
     for (int c = 2; c < buffer.getNumChannels(); c++) buffer.clear(c, 0, n);
     int nn[SZ_PARA];
     voices.store(sz_sounding(engine, nn, SZ_PARA));
