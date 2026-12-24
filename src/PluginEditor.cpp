@@ -8,6 +8,7 @@
 #include "Art.h"
 #include <cmath>
 #include "SwtdFolder.h"
+#include "../common/SwtdPicture.h"
 
 using namespace sz_ui;
 using juce::Colour;
@@ -409,7 +410,7 @@ Panel::Panel(SzProcessor &p) : proc(p)
     addAndMakeVisible(display);
     display.setBounds(381, 92, 160, 72);
     display.setTooltip("Click: the programs");
-    tag = juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
+    tag = swtd::soft(juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize));
     layout();
     buildPalette();
     shownProgram = proc.currentSound();

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <vector>
+#include "../common/SwtdPicture.h"
 
 using juce::Colour;
 using juce::Image;
@@ -45,7 +46,7 @@ Image front(int w, int h)
 {
     /* the coat: a dark slate grey with a hint of blue, a fine sprayed grain, slow unevenness; lit from the top left; a
        lamp's reflection to the upper right, showing only where the coat is a touch smoother */
-    Image img(Image::RGB, (int)((float)w * SCALE), (int)((float)h * SCALE), false);
+    Image img = swtd::picture(Image::RGB, (int)((float)w * SCALE), (int)((float)h * SCALE), false);
     {
         Image::BitmapData bd(img, Image::BitmapData::writeOnly);
         Rng rng(0x5C407Au);
@@ -99,7 +100,7 @@ Image encoder(float d, bool red, juce::uint32 variant)
     Rng rv(variant * 2654435761u + 0x0E1Cu);
     const float bright = 1.0f + rv.bi() * 0.05f, warm = rv.bi() * 0.03f;
     float size = d + 24.0f;
-    Image img(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
+    Image img = swtd::picture(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
     juce::Graphics g(img);
     g.addTransform(juce::AffineTransform::scale(SCALE));
     float cx = size * 0.5f, cy = size * 0.5f - 1.0f, R = d * 0.5f;
@@ -162,7 +163,7 @@ Image rubberKey(float w, float h, Colour col, juce::uint32 variant)
     if (auto it = c.find(key); it != c.end()) return it->second;
     Rng rv(variant * 2246822519u + 0x4B1Du);
     float pad = 10.0f;
-    Image img(Image::ARGB, (int)((w + 2 * pad) * SCALE), (int)((h + 2 * pad) * SCALE), true);
+    Image img = swtd::picture(Image::ARGB, (int)((w + 2 * pad) * SCALE), (int)((h + 2 * pad) * SCALE), true);
     juce::Graphics g(img);
     g.addTransform(juce::AffineTransform::scale(SCALE));
     juce::Rectangle<float> b(pad, pad, w, h);
@@ -294,7 +295,7 @@ void sevenSeg(juce::Graphics &g, juce::Rectangle<float> r, const juce::String &t
 
 Image grime(int w, int h, float scale, juce::uint32 seed)
 {
-    Image img(Image::ARGB, (int)((float)w * scale), (int)((float)h * scale), true);
+    Image img = swtd::picture(Image::ARGB, (int)((float)w * scale), (int)((float)h * scale), true);
     juce::Graphics g(img);
     g.addTransform(juce::AffineTransform::scale(scale));
     Rng r(seed);
@@ -382,7 +383,7 @@ Image cap(juce::uint32 seed, float scale, float px0, float py0)
     if (auto it = cc.find(key); it != cc.end()) return it->second;
     Rng rn(seed);
     const int IW = (int)std::ceil(CAP_W * scale), IH = (int)std::ceil(CAP_H * scale);
-    Image img(Image::ARGB, IW, IH, true);
+    Image img = swtd::picture(Image::ARGB, IW, IH, true);
     /* the shadow on the panel: soft, away from the lamp */
     {
         juce::Graphics g(img);
