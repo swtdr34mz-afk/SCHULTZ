@@ -474,7 +474,9 @@ void Panel::storeDialog()
     w->addTextEditor("name", proc.soundName(proc.currentSound()));
     w->addButton("STORE", 1, juce::KeyPress(juce::KeyPress::returnKey));
     w->addButton("CANCEL", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    w->enterModalState(true, juce::ModalCallbackFunction::create([this, w](int r) {
+    juce::Component::SafePointer<juce::Component> open(this);
+    w->enterModalState(true, juce::ModalCallbackFunction::create([this, w, open](int r) {
+        if (open == nullptr) return;   /* (the window was closed while the dialog was open) */
         if (r == 1) {
             if (proc.savePreset(w->getTextEditorContents("name")) < 0)
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "STORE", "Could not save it.");
